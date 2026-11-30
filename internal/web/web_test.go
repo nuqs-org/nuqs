@@ -718,6 +718,9 @@ func TestCVELibrary(t *testing.T) {
 			t.Errorf("%s with broken data: %d", path, code)
 		}
 	}
+	if productList([]string{"a", "b"}, 3) != "a, b" || productList([]string{"a", "b", "c", "d", "e"}, 3) != "a, b, c +2 more" {
+		t.Error("productList")
+	}
 	if shorten("short", 10) != "short" || shorten("one two three four", 9) != "one two…" || shorten("abcdefghijklmnop", 6) != "abcdef…" {
 		t.Error("shorten")
 	}

@@ -339,5 +339,9 @@ dialog::backdrop {background:#00000066}
 /* CVE library. */
 .checkToggle {display:flex;align-items:center;gap:6px;font-size:13px;color:var(--sub);height:36px}
 .cveCount {margin:14px 0 8px}
-.cveBadges {display:flex;gap:6px;flex-wrap:wrap}
+.cveBadges {display:flex;gap:6px;flex-wrap:nowrap;overflow:hidden}
+/* Every CVE card is the same size, long text is cut with "…". */
+.cveItem {height:178px;grid-template-rows:auto auto 1fr auto;overflow:hidden}
+.cveItem .checkSummary {display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin:0;align-self:start;max-height:calc(3 * 1.45em)}
+.cveItem .cveMeta {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0}
 .pager {display:flex;align-items:center;justify-content:center;gap:12px;margin:16px 0}

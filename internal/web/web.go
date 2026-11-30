@@ -81,6 +81,7 @@ func New(svc *tools.Service, scans *tools.Scans, addr string) (*Handler, error) 
 		"refHost":    refHost,
 		"percent":    func(f float64) string { return strconv.FormatFloat(f*100, 'f', 1, 64) + "%" },
 		"shorten":    shorten,
+		"products":   productList,
 		"add":        func(a, b int) int { return a + b },
 		"sub":        func(a, b int) int { return a - b },
 		// cveLink is a link to another page of a CVE library search. The
@@ -964,6 +965,14 @@ func (h *Handler) cvesPartial(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeHTML(w, buf.Bytes())
+}
+
+// productList joins the first max products and says how many more there are.
+func productList(products []string, max int) string {
+	if len(products) <= max {
+		return strings.Join(products, ", ")
+	}
+	return fmt.Sprintf("%s +%d more", strings.Join(products[:max], ", "), len(products)-max)
 }
 
 // shorten cuts text to about n characters at a word boundary.
