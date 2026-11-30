@@ -150,11 +150,12 @@ The docs site exports to one PDF for submission.
 
 **Goal:** a clean list of what runs where, and a local copy of all the vulnerability data we need.
 
-- [ ] Inventory from Nmap's CPEs and versions, saved with each scan
+- [x] Inventory from Nmap's CPEs and versions, saved with each scan
 - [ ] **Product mapping table** (YAML) from Nmap names to the names used in vulnerability data
-- [ ] `nuqs update` downloads and stores: **OSV** (Debian, Ubuntu, Alpine, Red Hat and more), **CISA KEV**, **EPSS**, and the official **CVE list** (cvelistV5)
-- [ ] Only download what changed, keep the last good copy if a download fails or is corrupt
-- [ ] `nuqs update --status` shows how fresh each source is
+- [x] `nuqs update` downloads and stores: every CVE from **NVD** for the products we know and have seen, **CISA KEV** and **EPSS**
+- [ ] **OSV** for distro packages (Debian, Ubuntu, Alpine, Red Hat), needed for logged-in scans in W7
+- [x] Only download what changed, keep the last good copy if a download fails or is corrupt
+- [x] `nuqs update --status` shows how fresh each source is
 - [ ] Retention setting: keep the last N runs per target
 - [ ] 5 checks: `dns-open-resolver`, `snmp-default-community`, `ntp-monlist`, `http-exposed-git`, `http-exposed-env`
 
@@ -165,10 +166,10 @@ The docs site exports to one PDF for submission.
 
 **Goal:** our headline features work end to end.
 
-- [ ] Match inventory against advisory data with `internal/version`, findings marked `inferred` with a link to the advisory
-- [ ] **Retro-scan:** `nuqs rematch` re-checks saved inventories with no network scan, and `nuqs update` runs it automatically. Findings show "affected since <time>".
+- [x] Match inventory against advisory data with `internal/version`, findings marked `inferred` with a link to the advisory
+- [x] **Retro-scan:** `nuqs rematch` re-checks saved inventories with no network scan, and `nuqs update` runs it automatically. Findings show "affected since <time>".
 - [ ] **Fix-first:** group findings by fix, like "Upgrade OpenSSH to 9.8, fixes 6 findings on 3 hosts", in the text and JSON output (`--by-fix`)
-- [ ] Rank findings by real risk: KEV first, then EPSS, then severity
+- [x] Rank findings by real risk: KEV first, then severity, then EPSS (EPSS before severity would put a low CVE above a critical check)
 - [ ] **Signed content feed** built by CI (checks data, mapping table, advisory snapshot), checked by `nuqs update` before use
 - [ ] 5 checks: `docker-api-exposed`, `kubernetes-api-anonymous`, `etcd-exposed`, `couchdb-no-auth`, `vnc-no-auth`
 

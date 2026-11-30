@@ -1,0 +1,6 @@
+{"status": "OK", "data": [
+  {"cve": "CVE-2024-6387", "epss": "0.605030000", "percentile": "0.99"},
+  {"cve": "CVE-2016-6210", "epss": "0.12", "percentile": "0.9"},
+  {"cve": "CVE-2021-23017", "epss": "not-a-number"},
+  {"cve": "CVE-2022-9999", "epss": "1.5"}
+]}

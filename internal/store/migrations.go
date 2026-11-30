@@ -92,6 +92,12 @@ var migrations = []string{
 	);
 	CREATE INDEX codes_lookup ON one_time_codes (purpose, user_id);
 	ALTER TABLE runs ADD COLUMN started_by TEXT NOT NULL DEFAULT '';`,
+
+	// 3: what runs on each port (Nmap's CPE) and the CVE details on findings.
+	`ALTER TABLE services ADD COLUMN cpe TEXT NOT NULL DEFAULT '';
+	ALTER TABLE findings ADD COLUMN kev INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE findings ADD COLUMN epss REAL NOT NULL DEFAULT 0;
+	ALTER TABLE findings ADD COLUMN remediation TEXT NOT NULL DEFAULT '';`,
 }
 
 // migrate runs the migrations this database hasn't had yet, each in its own

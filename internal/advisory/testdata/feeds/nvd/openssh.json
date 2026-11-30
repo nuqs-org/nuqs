@@ -1,0 +1,80 @@
+{
+  "resultsPerPage": 2000,
+  "startIndex": 0,
+  "totalResults": 7,
+  "format": "NVD_CVE",
+  "version": "2.0",
+  "vulnerabilities": [
+    {"cve": {
+      "id": "CVE-2024-6387",
+      "published": "2024-07-01T13:15:01.683",
+      "vulnStatus": "Modified",
+      "descriptions": [{"lang": "es", "value": "Una condición de carrera"}, {"lang": "en", "value": "A signal handler race condition was found in OpenSSH's server (sshd)."}],
+      "metrics": {"cvssMetricV31": [
+        {"source": "secalert@redhat.com", "type": "Secondary", "cvssData": {"version": "3.1", "baseScore": 8.1, "baseSeverity": "HIGH"}},
+        {"source": "nvd@nist.gov", "type": "Primary", "cvssData": {"version": "3.1", "baseScore": 8.1, "baseSeverity": "HIGH"}}
+      ]},
+      "configurations": [{"nodes": [{"operator": "OR", "negate": false, "cpeMatch": [
+        {"vulnerable": true, "criteria": "cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:*", "versionStartIncluding": "8.5", "versionEndExcluding": "9.8"},
+        {"vulnerable": true, "criteria": "cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:*", "versionEndExcluding": "4.4"},
+        {"vulnerable": true, "criteria": "cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:*", "versionEndExcluding": "4.4"}
+      ]}]}],
+      "references": [{"url": "https://www.qualys.com/2024/07/01/cve-2024-6387/regresshion.txt"}, {"url": "ftp://not-a-web-link"}]
+    }},
+    {"cve": {
+      "id": "CVE-2016-6210",
+      "published": "2017-02-13T13:59:00.000",
+      "vulnStatus": "Analyzed",
+      "descriptions": [{"lang": "en", "value": "sshd in OpenSSH before 7.3 lets remote attackers enumerate users."}],
+      "metrics": {"cvssMetricV2": [{"type": "Primary", "cvssData": {"version": "2.0", "baseScore": 4.3}, "baseSeverity": "MEDIUM"}]},
+      "configurations": [{"nodes": [{"operator": "OR", "negate": false, "cpeMatch": [
+        {"vulnerable": true, "criteria": "cpe:2.3:a:openbsd:openssh:7.2:p2:*:*:*:*:*:*"}
+      ]}]}]
+    }},
+    {"cve": {
+      "id": "CVE-2023-0001",
+      "published": "2023-01-01T00:00:00.000",
+      "vulnStatus": "Rejected",
+      "descriptions": [{"lang": "en", "value": "** REJECT **"}],
+      "configurations": []
+    }},
+    {"cve": {
+      "id": "CVE-2023-0002",
+      "published": "2023-01-01T00:00:00.000",
+      "vulnStatus": "Analyzed",
+      "descriptions": [{"lang": "en", "value": "Every version, too broad to trust."}],
+      "metrics": {"cvssMetricV40": [{"type": "Primary", "cvssData": {"version": "4.0", "baseScore": 9.3, "baseSeverity": "CRITICAL"}}]},
+      "configurations": [{"nodes": [
+        {"operator": "OR", "negate": false, "cpeMatch": [{"vulnerable": true, "criteria": "cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:*"}]},
+        {"operator": "OR", "negate": true, "cpeMatch": [{"vulnerable": true, "criteria": "cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:*", "versionEndExcluding": "99.0"}]},
+        {"operator": "OR", "negate": false, "cpeMatch": [{"vulnerable": false, "criteria": "cpe:2.3:o:linux:linux_kernel:*:*:*:*:*:*:*:*"}]}
+      ]}]
+    }},
+    {"cve": {
+      "id": "CVE-2021-23017",
+      "published": "2021-06-01T13:15:07.853",
+      "vulnStatus": "Analyzed",
+      "descriptions": [{"lang": "en", "value": "A security issue in nginx resolver."}],
+      "metrics": {"cvssMetricV30": [{"type": "Primary", "cvssData": {"version": "3.0", "baseScore": 7.7, "baseSeverity": "HIGH"}}]},
+      "configurations": [{"nodes": [{"operator": "OR", "negate": false, "cpeMatch": [
+        {"vulnerable": true, "criteria": "cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:*", "versionStartIncluding": "0.6.18", "versionEndIncluding": "1.20.0"}
+      ]}]}]
+    }},
+    {"cve": {
+      "id": "CVE-2022-9999",
+      "published": "2022-02-02T00:00:00.000",
+      "vulnStatus": "Awaiting Analysis",
+      "descriptions": [{"lang": "en", "value": "No score yet."}],
+      "metrics": {},
+      "configurations": [{"nodes": [{"operator": "OR", "negate": false, "cpeMatch": [
+        {"vulnerable": true, "criteria": "cpe:2.3:a:redis:redis:*:*:*:*:*:*:*:*", "versionStartExcluding": "7.0.0", "versionEndExcluding": "7.0.12"},
+        {"vulnerable": true, "criteria": "cpe:2.3:o:redis:redis:*:*:*:*:*:*:*:*", "versionEndExcluding": "7.0.12"},
+        {"vulnerable": true, "criteria": "not-a-cpe"}
+      ]}]}]
+    }},
+    {"cve": {
+      "id": "not-a-cve",
+      "vulnStatus": "Analyzed"
+    }}
+  ]
+}

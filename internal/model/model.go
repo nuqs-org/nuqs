@@ -94,6 +94,9 @@ type Service struct {
 	Product  string `json:"product,omitempty"` // like "OpenSSH"
 	Version  string `json:"version,omitempty"` // like "9.6p1"
 	Tunnel   string `json:"tunnel,omitempty"`  // "ssl" when the service runs over TLS
+	// CPE is Nmap's product ID, like "cpe:/a:openbsd:openssh:9.6p1". CVE
+	// data uses the same IDs, so this is how we look up known CVEs.
+	CPE string `json:"cpe,omitempty"`
 	// Guessed is true when Nmap couldn't recognise the service and only
 	// named it from the port number, like "telnet" for anything on port 23.
 	Guessed bool `json:"guessed,omitempty"`
@@ -118,6 +121,15 @@ type Finding struct {
 	Protocol   string     `json:"protocol"`
 	Evidence   string     `json:"evidence"` // what we actually saw, so people can trust it
 	Fix        string     `json:"fix"`
+
+	// The fields below are only set on CVE findings.
+
+	// KEV is true when the CVE is on CISA's list of known exploited vulnerabilities.
+	KEV bool `json:"kev,omitempty"`
+	// EPSS is how likely the CVE is to be exploited in the next 30 days, 0 to 1.
+	EPSS float64 `json:"epss,omitempty"`
+	// Remediation groups findings that one action fixes, like "Upgrade OpenSSH".
+	Remediation string `json:"remediation,omitempty"`
 }
 
 // FindingID builds a stable ID for a finding. The same problem on the same

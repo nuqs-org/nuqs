@@ -89,6 +89,26 @@ Findings are matched by check, host and port. A finding only counts as **fixed**
 
 Scans are saved in one file, `nuqs.db`, in `~/Library/Application Support/nuqs` on macOS and `~/.config/nuqs` on Linux. Set `NUQS_DATA_DIR` to keep it somewhere else.
 
+## Known CVEs
+
+Every known CVE works like a check of its own. Download them once, and every scan after that matches each service's product and version against them:
+
+```bash
+./nuqs update            # every CVE for the common network products and for everything your scans have seen
+./nuqs update --status   # how fresh the data is
+./nuqs rematch           # check the newest saved scans against the data again, no scanning
+```
+
+`nuqs update` gets the CVEs from [NVD](https://nvd.nist.gov), the list of CVEs attackers are using right now from [CISA (KEV)](https://www.cisa.gov/known-exploited-vulnerabilities-catalog), and how likely each one is to be exploited from [EPSS](https://www.first.org/epss). After the first time it only downloads what changed, and if a source fails it keeps the old data for it. NVD limits how fast we can ask, so the first run takes a few minutes. A free [NVD API key](https://nvd.nist.gov/developers/request-an-api-key) in `NVD_API_KEY` makes it about 10 times faster.
+
+No internet? Save the files somewhere else and import them with `nuqs update --from <folder>`. The folder can have `nvd/*.json` (pages from NVD's CVE API), `kev.json` and `epss.json`, `epss.csv` or `epss.csv.gz`.
+
+A CVE finding uses the CVE ID as its check, like `CVE-2024-6387`. Known exploited ones come first, then by severity, then by EPSS. Upgrading a product fixes all its CVEs, so the By Fix view groups them under one "Upgrade OpenSSH".
+
+They're always **inferred**: we only saw a version number, and Linux distros often patch a bug without changing the version. Services Nmap only guessed from the port, or without a version, never get CVE findings.
+
+**Retro-scan:** when new CVE data comes in, `nuqs update` checks the newest saved scan of every set of targets again, without scanning. New CVEs are added to that scan with "Found by retro-scan on <date>" and show up as new in `nuqs diff`. The web server does the same with `POST /api/cves/rematch`, and `GET /api/status` says how many CVEs it knows and how fresh they are.
+
 ## Exit codes
 
 | Code | Meaning |
@@ -123,6 +143,6 @@ Then open http://127.0.0.1:9002. On the first start (when no accounts exist yet)
 
 ```bash
 ./nuqs user reset-password <username>   # issue a one-time password reset code
-./nuqs checks                           # list the built-in checks
+./nuqs checks                           # list the built-in checks and how many CVEs we know
 ./nuqs version                          # print the version
 ```

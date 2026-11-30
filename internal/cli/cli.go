@@ -19,6 +19,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/nuqs-org/nuqs/internal/advisory"
 	"github.com/nuqs-org/nuqs/internal/api"
 	"github.com/nuqs-org/nuqs/internal/auth"
 	"github.com/nuqs-org/nuqs/internal/check"
@@ -63,6 +64,9 @@ type App struct {
 	PBKDF2Iterations int
 	// DataDir is where scans and accounts are saved. Empty means store.DefaultDir().
 	DataDir string
+	// ConfigureUpdater, when set, changes the CVE downloader before "nuqs
+	// update" uses it. Tests point it at a fake server.
+	ConfigureUpdater func(*advisory.Updater)
 	// LiveProgress shows scan progress as one line that updates in place.
 	// Set it when Stderr is a terminal. Otherwise progress is a few plain
 	// lines, which read fine in logs and CI.
@@ -77,9 +81,11 @@ Usage:
   nuqs show [--json] <id>              print a saved scan again
   nuqs show --finding <id> [scan-id]   timeline of one finding across scans
   nuqs diff [--json] <old> [new]       what changed between two saved scans
+  nuqs update [--status]               download known CVEs (NVD, CISA KEV, EPSS) and check old scans again
+  nuqs rematch                         check the newest saved scans against the CVE data again, no scanning
   nuqs serve [flags]                   start the web UI and JSON API server
   nuqs user reset-password <username>  issue a one-time password reset code
-  nuqs checks                          list the built-in checks
+  nuqs checks                          list the built-in checks and how many CVEs we know
   nuqs version                         print the version
 
 Scans and accounts are saved in NUQS_DATA_DIR, or a "nuqs" folder in your config folder.
@@ -101,6 +107,10 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		return a.show(args[1:])
 	case "diff":
 		return a.diff(args[1:])
+	case "update":
+		return a.update(ctx, args[1:])
+	case "rematch":
+		return a.rematch(args[1:])
 	case "serve":
 		return a.serve(ctx, args[1:])
 	case "user":
@@ -120,9 +130,14 @@ func (a *App) Run(ctx context.Context, args []string) int {
 }
 
 func (a *App) listChecks() int {
-	svc := &tools.Service{Checks: a.Checks}
+	svc := &tools.Service{Checks: a.Checks, DataDir: a.dataDir()}
 	for _, in := range svc.ListChecks() {
 		fmt.Fprintf(a.Stdout, "%-24s %-8s %s\n", in.ID, in.Severity, in.Title)
+	}
+	if db, err := svc.Advisories(); err == nil && db.Len() > 0 {
+		fmt.Fprintf(a.Stdout, "\nPlus %d known CVEs, each one works like a check. See nuqs update --status.\n", db.Len())
+	} else {
+		fmt.Fprintln(a.Stdout, "\nNo CVE data yet. Run nuqs update to match every scan against known CVEs.")
 	}
 	return ExitOK
 }
@@ -205,6 +220,7 @@ func (a *App) scan(ctx context.Context, args []string) int {
 		Version:   a.Version,
 		NewRunner: func() nmap.Runner { return a.NewRunner(*nmapPath) },
 		Checks:    a.Checks,
+		DataDir:   a.dataDir(),
 	}
 	onEvent := a.progress
 	var live *liveStatus
@@ -751,6 +767,7 @@ func (a *App) serve(ctx context.Context, args []string) int {
 		EnforceScope: true,
 		MaxWorkers:   128,
 		StartedAt:    time.Now(),
+		DataDir:      a.dataDir(),
 	}
 	scans := &tools.Scans{Service: svc, Store: st}
 	if err := scans.Load(); err != nil {

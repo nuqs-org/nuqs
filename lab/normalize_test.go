@@ -78,3 +78,22 @@ func TestNormalizeMemcachedUptime(t *testing.T) {
 		t.Errorf("Memcached uptime should be normalized:\n%s", &got)
 	}
 }
+
+func TestNormalizeDropsCPE(t *testing.T) {
+	want, err := os.ReadFile("expected-report.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = bytes.ReplaceAll(want, []byte("\r\n"), []byte("\n"))
+	input := strings.ReplaceAll(string(want), `"name": "ssh"`, `"name": "ssh", "cpe": "cpe:/a:openbsd:openssh:9.6p1"`)
+	if input == string(want) {
+		t.Fatal("the replacement didn't change anything, update this test")
+	}
+	var got bytes.Buffer
+	if err := normalize(strings.NewReader(input), &got); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got.Bytes(), want) {
+		t.Errorf("Nmap's CPEs should be dropped:\n%s", &got)
+	}
+}

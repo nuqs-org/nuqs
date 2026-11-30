@@ -384,3 +384,21 @@ func TestConfidence(t *testing.T) {
 		})
 	}
 }
+
+func TestSortPutsKnownExploitedFirst(t *testing.T) {
+	r := &Report{Findings: []model.Finding{
+		{CheckID: "low-epss", Severity: model.High, EPSS: 0.1},
+		{CheckID: "critical", Severity: model.Critical},
+		{CheckID: "kev", Severity: model.Medium, KEV: true},
+		{CheckID: "high-epss", Severity: model.High, EPSS: 0.9},
+		{CheckID: "kev-high", Severity: model.High, KEV: true},
+	}}
+	r.Sort()
+	var got []string
+	for _, f := range r.Findings {
+		got = append(got, f.CheckID)
+	}
+	if strings.Join(got, ",") != "kev-high,kev,critical,high-epss,low-epss" {
+		t.Errorf("order = %v", got)
+	}
+}

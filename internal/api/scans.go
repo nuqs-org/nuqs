@@ -1,4 +1,4 @@
-// The /api/scans endpoints: start a scan in the background, list scans, follow one live, stop it and compare it with an older one.
+// The /api/scans endpoints: start a scan in the background, list scans, follow one live, stop it and compare it with an older one, plus retro-scan.
 
 package api
 
@@ -50,6 +50,7 @@ func (h *Handler) registerScans(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/scans/{id}/events", h.scanEvents)
 	mux.HandleFunc("POST /api/scans/{id}/stop", h.stopScan)
 	mux.HandleFunc("GET /api/scans/{id}/diff", h.diffScan)
+	mux.HandleFunc("POST /api/cves/rematch", h.rematchCVEs)
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -203,6 +204,27 @@ func (h *Handler) diffScan(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeJSON(w, http.StatusOK, d)
 	}
+}
+
+// rematchCVEs runs retro-scan: the newest saved scans are matched against
+// the CVE data again, with no network scan. The answer says how many new CVEs it found.
+func (h *Handler) rematchCVEs(w http.ResponseWriter, r *http.Request) {
+	if !h.sameOrigin(r) {
+		http.Error(w, "Open the scan page on this server.", http.StatusForbidden)
+		return
+	}
+	if h.Auth != nil {
+		if _, ok := auth.PrincipalFromContext(r.Context()); !ok {
+			http.Error(w, auth.ErrUnauthorized.Error(), http.StatusUnauthorized)
+			return
+		}
+	}
+	res, err := h.Scans.Rematch(time.Now())
+	if err != nil {
+		http.Error(w, "Retro-scan failed: "+err.Error(), http.StatusConflict)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 func (h *Handler) stopScan(w http.ResponseWriter, r *http.Request) {

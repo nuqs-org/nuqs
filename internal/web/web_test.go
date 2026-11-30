@@ -16,6 +16,7 @@ import (
 
 	"github.com/nuqs-org/nuqs/checks"
 	"github.com/nuqs-org/nuqs/checks/telnet"
+	"github.com/nuqs-org/nuqs/internal/advisory"
 	"github.com/nuqs-org/nuqs/internal/check"
 	"github.com/nuqs-org/nuqs/internal/diff"
 	"github.com/nuqs-org/nuqs/internal/model"
@@ -594,4 +595,51 @@ func TestUseMyNetwork(t *testing.T) {
 		t.Error("inside the scope there should be a use my network button")
 	}
 	mustContain(t, "scope hint", body, "You can scan 192.168.0.0/16.")
+}
+
+// cveXML is a host running an OpenSSH that the test CVE data affects.
+const cveXML = `<nmaprun><host><status state="up"/><address addr="127.0.0.1" addrtype="ipv4"/><ports>
+<port protocol="tcp" portid="22"><state state="open"/><service name="ssh" product="OpenSSH" version="8.9p1" method="probed"><cpe>cpe:/a:openbsd:openssh:8.9p1</cpe></service></port>
+<port protocol="tcp" portid="23"><state state="open"/><service name="telnet" method="probed"/></port>
+</ports></host></nmaprun>`
+
+func TestCVEFindings(t *testing.T) {
+	h := newTestWeb(t, &fakeRunner{xml: cveXML})
+	h.Service.DataDir = t.TempDir()
+	if _, _, err := (&advisory.Updater{Dir: h.Service.DataDir}).Import("../advisory/testdata/feeds"); err != nil {
+		t.Fatal(err)
+	}
+	scan := startAndWait(t, h, "CVE box")
+
+	_, body := get(t, h, "/scans/"+scan.ID+"?tab=vulns")
+	mustContain(t, "vulnerabilities tab", body, "CVE-2024-6387 in OpenSSH", "known exploited")
+	if strings.Index(body, "CVE-2024-6387") > strings.Index(body, "Unencrypted Telnet") {
+		t.Error("known exploited CVEs should be listed first")
+	}
+	_, body = get(t, h, "/scans/"+scan.ID+"?tab=fixes")
+	mustContain(t, "fixes tab", body, "Upgrade OpenSSH")
+
+	code, body := get(t, h, "/scans/"+scan.ID+"/vulns/CVE-2024-6387")
+	if code != http.StatusOK {
+		t.Fatalf("CVE finding page: %d", code)
+	}
+	mustContain(t, "CVE finding page", body, "known exploited", "60.5% chance of exploit", "A signal handler race condition",
+		"nvd.nist.gov/vuln/detail/CVE-2024-6387", `href="/checks/CVE-2024-6387"`, "Upgrade OpenSSH to 9.8 or later.")
+
+	code, body = get(t, h, "/checks/CVE-2024-6387")
+	if code != http.StatusOK {
+		t.Fatalf("CVE check page: %d", code)
+	}
+	mustContain(t, "CVE check page", body, "A signal handler race condition", "openbsd:openssh")
+}
+
+func TestGroupByFixCVEs(t *testing.T) {
+	findings := []model.Finding{
+		{CheckID: "CVE-2024-6387", Title: "CVE-2024-6387 in OpenSSH", Severity: model.High, Host: "a", Fix: "Upgrade OpenSSH to 9.8 or later.", Remediation: "Upgrade OpenSSH"},
+		{CheckID: "CVE-2023-38408", Title: "CVE-2023-38408 in OpenSSH", Severity: model.Critical, Host: "b", Fix: "Upgrade OpenSSH to 9.3p2 or later.", Remediation: "Upgrade OpenSSH"},
+	}
+	rows := groupByFix(findings, nil)
+	if len(rows) != 1 || rows[0].Title != "Upgrade OpenSSH" || rows[0].Findings != 2 || rows[0].Hosts != 2 || rows[0].Severity != "critical" || len(rows[0].Instructions) != 2 {
+		t.Fatalf("one upgrade should fix every CVE of a product: %+v", rows)
+	}
 }

@@ -192,11 +192,12 @@ type xmlHost struct {
 			State string `xml:"state,attr"`
 		} `xml:"state"`
 		Service struct {
-			Name    string `xml:"name,attr"`
-			Product string `xml:"product,attr"`
-			Version string `xml:"version,attr"`
-			Tunnel  string `xml:"tunnel,attr"`
-			Method  string `xml:"method,attr"` // "probed" or "table" (guessed from the port)
+			Name    string   `xml:"name,attr"`
+			Product string   `xml:"product,attr"`
+			Version string   `xml:"version,attr"`
+			Tunnel  string   `xml:"tunnel,attr"`
+			Method  string   `xml:"method,attr"` // "probed" or "table" (guessed from the port)
+			CPEs    []string `xml:"cpe"`         // like "cpe:/a:openbsd:openssh:9.6p1"
 		} `xml:"service"`
 	} `xml:"ports>port"`
 }
@@ -285,9 +286,22 @@ func toHost(xh xmlHost) (h model.Host, up bool, err error) {
 			Version:  p.Service.Version,
 			Tunnel:   p.Service.Tunnel,
 			Guessed:  p.Service.Method == "table",
+			CPE:      productCPE(p.Service.CPEs),
 		})
 	}
 	return h, true, nil
+}
+
+// productCPE picks the application CPE ("cpe:/a:...") from a service's CPEs.
+// Nmap also lists OS CPEs like "cpe:/o:linux:linux_kernel", those don't name
+// the product on the port.
+func productCPE(cpes []string) string {
+	for _, c := range cpes {
+		if c = strings.TrimSpace(c); strings.HasPrefix(c, "cpe:/a:") {
+			return c
+		}
+	}
+	return ""
 }
 
 // toProgress reads a <taskprogress task="..." percent="..." remaining="..."/>.

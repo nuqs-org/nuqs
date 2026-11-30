@@ -33,6 +33,10 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost \
   -keyout "$LAB_TLS_DIR/key.pem" -out "$LAB_TLS_DIR/cert.pem" 2>/dev/null
 chmod 644 "$LAB_TLS_DIR"/*.pem
 
+# Its own data folder, so lab scans stay out of your history and your CVE data
+# (from nuqs update) doesn't add CVE findings to the comparison.
+export NUQS_DATA_DIR="$workdir/data"
+
 go build -o "$workdir/nuqs" ./cmd/nuqs
 "${compose[@]}" up -d --build --wait --wait-timeout 120
 python3 - <<'PY'

@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nuqs-org/nuqs/internal/advisory"
 	"github.com/nuqs-org/nuqs/internal/check"
 	"github.com/nuqs-org/nuqs/internal/engine"
 	"github.com/nuqs-org/nuqs/internal/model"
@@ -58,6 +59,10 @@ type Status struct {
 	Addr         string   `json:"addr"`
 	AllowedScope string   `json:"allowed_scope,omitempty"`
 	Status       string   `json:"status"`
+	// CVEs is how many CVEs scans are matched against, 0 before "nuqs update".
+	CVEs int `json:"cves"`
+	// CVEData says when each CVE data source ("nvd", "kev", "epss") was last updated.
+	CVEData map[string]advisory.Source `json:"cve_data,omitempty"`
 }
 
 // ScanRequest holds raw scan parameters from the CLI, JSON API or web UI.
@@ -93,6 +98,9 @@ type Service struct {
 	EnforceScope bool
 	MaxWorkers   int
 	StartedAt    time.Time
+	// DataDir is where "nuqs update" keeps the CVE data. Scans match every
+	// service against it. Empty means no CVE matching.
+	DataDir string
 }
 
 // ListChecks returns metadata for every registered check.
@@ -115,14 +123,15 @@ func (s *Service) ListChecks() []CheckInfo {
 	return items
 }
 
-// CheckByID returns the metadata for one registered check, or false if none matches.
+// CheckByID returns the metadata for one registered check, or false if none
+// matches. Every CVE in the CVE data counts as a check too, by its CVE ID.
 func (s *Service) CheckByID(id string) (CheckInfo, bool) {
 	for _, c := range s.ListChecks() {
 		if c.ID == id {
 			return c, true
 		}
 	}
-	return CheckInfo{}, false
+	return s.cveInfo(id)
 }
 
 // FilterChecks returns checks matching query across title, description, ID, severity, services and ports.
@@ -188,7 +197,14 @@ func (s *Service) Status(addr string) Status {
 	if started.IsZero() {
 		started = time.Now()
 	}
+	db, _ := s.Advisories()
+	var sources map[string]advisory.Source
+	if db != nil {
+		sources = db.Sources
+	}
 	return Status{
+		CVEs:         db.Len(),
+		CVEData:      sources,
 		Engine:       "nuqs",
 		Version:      version,
 		Runner:       runner,
@@ -327,7 +343,11 @@ func (s *Service) RunValidated(ctx context.Context, scan ValidatedScan, onEvent 
 		CheckTimeout: scan.Timeout,
 		OnEvent:      onEvent,
 	}
-	return eng.Run(ctx, scan.Targets)
+	rep, err := eng.Run(ctx, scan.Targets)
+	if rep != nil {
+		s.addCVEs(rep)
+	}
+	return rep, err
 }
 
 // nmapScanner lets the engine follow Nmap's own progress while it runs.

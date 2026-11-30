@@ -41,7 +41,7 @@ func Text(w io.Writer, r *engine.Report) error {
 		}
 		p.f("\nDetails:\n")
 		for _, f := range r.Findings {
-			p.f("  [%s] %s on %s:%d (%s)\n", strings.ToUpper(f.Severity.String()), f.Title, f.Host, f.Port, confidence(f))
+			p.f("  [%s] %s on %s:%d (%s%s)\n", strings.ToUpper(f.Severity.String()), f.Title, f.Host, f.Port, confidence(f), risk(f))
 			p.f("    Evidence: %s\n", strings.ReplaceAll(f.Evidence, "\n", "\n              "))
 			p.f("    Fix: %s\n", f.Fix)
 		}
@@ -74,6 +74,21 @@ func confidence(f model.Finding) model.Confidence {
 		return model.Confirmed
 	}
 	return f.Confidence
+}
+
+// risk says how likely a CVE finding is to be exploited, for the details line.
+func risk(f model.Finding) string {
+	var parts []string
+	if f.KEV {
+		parts = append(parts, "KNOWN EXPLOITED")
+	}
+	if f.EPSS > 0 {
+		parts = append(parts, fmt.Sprintf("EPSS %.1f%%", f.EPSS*100))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return ", " + strings.Join(parts, ", ")
 }
 
 func countServices(r *engine.Report) int {

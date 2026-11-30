@@ -11,7 +11,8 @@ targets ──► target.Parse ──► Nmap ──► hosts + services ──�
 2. **Find hosts with Nmap.** We run `nmap -sT -sV --open` and read its XML while it runs. Nmap writes each host when it's done with it, plus a progress update every 2 seconds, so we get those as they happen instead of at the end. The CLI and the web UI turn those updates into one steady percent and time left (see `internal/progress`). Nmap does all the low-level packet work.
 3. **Pick checks.** Each check says which services it cares about (by port or Nmap service name). We only run a check where it applies.
 4. **Run checks in parallel.** Each check gets its own timeout. If a check errors, hangs or even panics, it's recorded and the scan keeps going.
-5. **Report.** Findings are sorted worst first, with evidence and a fix.
+5. **Match known CVEs.** Every service's product and version (from Nmap's CPE) is checked against the CVE data `nuqs update` downloaded (see `internal/advisory`). Each CVE that affects it becomes a finding, like a check would.
+6. **Report.** Findings are sorted most urgent first (known exploited CVEs, then severity, then EPSS), with evidence and a fix.
 
 ## Where the code lives
 

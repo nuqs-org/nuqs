@@ -102,7 +102,7 @@
           <thead><tr><th class="narrow">Severity</th><th class="wide">Name</th><th>Hosts</th></tr></thead>
           <tbody>{{$id := .ID}}{{$filters := .Filters.DetailQuery}}{{range .Vulns}}<tr class="rowLink">
             <td><span class="badge {{badgeClass .Severity}}">{{.Severity}}</span></td>
-            <td><a href="/scans/{{$id}}/vulns/{{.CheckID}}{{$filters}}"><strong>{{.Title}}</strong></a><small class="mono">{{.CheckID}}</small></td>
+            <td><a href="/scans/{{$id}}/vulns/{{.CheckID}}{{$filters}}"><strong>{{.Title}}</strong></a>{{if .KEV}} <span class="badge critical" title="On CISA's list of vulnerabilities attackers are using right now">known exploited</span>{{end}}<small class="mono">{{.CheckID}}</small></td>
             <td>{{.Hosts}}</td>
           </tr>{{end}}</tbody>
         </table>{{else}}<p class="emptyRow">{{if .Filters.Active}}No findings match these filters.{{else}}Nothing found. Every check that ran came back clean.{{end}}</p>{{end}}

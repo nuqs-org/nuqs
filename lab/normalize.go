@@ -1,5 +1,5 @@
 // Command normalize validates and fixes timestamps and run-dependent values in a
-// Nuqs JSON report (Telnet product guesses and Memcached uptime).
+// Nuqs JSON report (Telnet product guesses, Memcached uptime and Nmap's CPEs).
 package main
 
 import (
@@ -61,7 +61,9 @@ func normalize(input io.Reader, output io.Writer) error {
 }
 
 // forgetTelnetName drops what Nmap guessed about the Telnet server's product
-// and version, so the comparison is the same on every run.
+// and version, so the comparison is the same on every run. It drops every
+// service's CPE too, Nmap's CPE names change between Nmap versions and the
+// lab runs whatever Nmap the machine has.
 func forgetTelnetName(report map[string]json.RawMessage) error {
 	var hosts []model.Host
 	if err := json.Unmarshal(report["hosts"], &hosts); err != nil {
@@ -69,7 +71,9 @@ func forgetTelnetName(report map[string]json.RawMessage) error {
 	}
 	for i := range hosts {
 		for j := range hosts[i].Services {
-			if s := &hosts[i].Services[j]; s.Name == "telnet" {
+			s := &hosts[i].Services[j]
+			s.CPE = ""
+			if s.Name == "telnet" {
 				s.Product, s.Version = "", ""
 			}
 		}

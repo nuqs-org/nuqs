@@ -71,7 +71,7 @@ func TestParseFixture(t *testing.T) {
 			Address:   "192.168.1.1",
 			Hostnames: []string{"router.lan"},
 			Services: []model.Service{
-				{Port: 22, Protocol: "tcp", Name: "ssh", Product: "Dropbear sshd", Version: "2020.81"},
+				{Port: 22, Protocol: "tcp", Name: "ssh", Product: "Dropbear sshd", Version: "2020.81", CPE: "cpe:/a:matt_johnston:dropbear_ssh_server:2020.81"},
 				{Port: 23, Protocol: "tcp", Name: "telnet", Product: "BusyBox telnetd"},
 				{Port: 53, Protocol: "tcp", Name: "domain", Product: "dnsmasq", Version: "2.80"},
 				{Port: 80, Protocol: "tcp", Name: "http", Product: "lighttpd"},

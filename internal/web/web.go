@@ -78,6 +78,7 @@ func New(svc *tools.Service, scans *tools.Scans, addr string) (*Handler, error) 
 		"firstLine":  firstLine,
 		"lines":      splitLines,
 		"refHost":    refHost,
+		"percent":    func(f float64) string { return strconv.FormatFloat(f*100, 'f', 1, 64) + "%" },
 	}
 	base, err := template.New("").Funcs(funcs).ParseFS(assets, "templates/layout.html", "templates/parts.html", "templates/checks_library.html")
 	if err != nil {
@@ -413,6 +414,7 @@ type vulnRow struct {
 	Title    string
 	Severity string
 	Hosts    int
+	KEV      bool // a CVE on CISA's known exploited list
 }
 
 type findingFilters struct {
@@ -465,6 +467,7 @@ func groupFindings(findings []model.Finding, filters findingFilters) []vulnRow {
 			row = &vulnRow{CheckID: f.CheckID, Title: f.Title, Severity: f.Severity.String()}
 			byCheck[f.CheckID] = row
 		}
+		row.KEV = row.KEV || f.KEV
 		key := checkHost{f.CheckID, f.Host}
 		if !seen[key] {
 			row.Hosts++
@@ -476,9 +479,21 @@ func groupFindings(findings []model.Finding, filters findingFilters) []vulnRow {
 		rows = append(rows, *row)
 	}
 	slices.SortFunc(rows, func(a, b vulnRow) int {
-		return cmp.Or(cmp.Compare(severityRank(a.Severity), severityRank(b.Severity)), cmp.Compare(a.Title, b.Title), cmp.Compare(a.CheckID, b.CheckID))
+		return cmp.Or(kevFirst(a.KEV, b.KEV), cmp.Compare(severityRank(a.Severity), severityRank(b.Severity)), cmp.Compare(a.Title, b.Title), cmp.Compare(a.CheckID, b.CheckID))
 	})
 	return rows
+}
+
+// kevFirst sorts known exploited CVEs before everything else.
+func kevFirst(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case a:
+		return -1
+	default:
+		return 1
+	}
 }
 
 type fixInstruction struct {
@@ -512,6 +527,11 @@ func groupByFix(findings []model.Finding, checks []check.Check) []fixRow {
 	for _, finding := range findings {
 		info := metadata[finding.CheckID]
 		key := fixKey{remediation: info.RemediationID}
+		if key.remediation == "" && finding.Remediation != "" {
+			// CVE findings: one upgrade fixes every CVE of a product.
+			key.remediation = "cve:" + finding.Remediation
+			info.RemediationTitle = finding.Remediation
+		}
 		if key.remediation == "" {
 			key.check = finding.CheckID
 		}
@@ -776,6 +796,8 @@ type findingData struct {
 	Fix           string
 	Looks         string // what the check looks at, like "ports 23 · telnet"
 	References    []check.Reference
+	KEV           bool    // a CVE on CISA's known exploited list
+	EPSS          float64 // a CVE's chance of exploitation in the next 30 days, 0 to 1
 	Instances     []findingInstance
 	Timelines     []diff.Timeline
 	ReopenedHosts []string
@@ -802,6 +824,7 @@ func (h *Handler) findingPage(w http.ResponseWriter, r *http.Request) {
 		if data.Title == "" || filters.matches(f) {
 			data.Title, data.Severity, data.Fix = f.Title, f.Severity.String(), f.Fix
 		}
+		data.KEV, data.EPSS = data.KEV || f.KEV, max(data.EPSS, f.EPSS)
 		if filters.matches(f) {
 			data.Instances = append(data.Instances, findingInstance{
 				Finding:       f,

@@ -269,12 +269,20 @@ func (e *Engine) runOne(ctx context.Context, j job) (res *check.Result, err erro
 	}
 }
 
-// sortReport puts findings worst first, then by host, port and check, so
-// output is the same every time for the same scan.
+// Sort puts the most urgent findings first: known exploited CVEs (KEV), then
+// by severity, then by how likely exploitation is (EPSS). Hosts, ports and
+// errors come in a stable order. Run already sorts, call this after adding
+// findings to a report.
+func (r *Report) Sort() { sortReport(r) }
+
+// sortReport puts findings most urgent first, then by host, port and check,
+// so output is the same every time for the same scan.
 func sortReport(r *Report) {
 	slices.SortFunc(r.Findings, func(a, b model.Finding) int {
 		return cmp.Or(
+			compareBool(b.KEV, a.KEV),
 			cmp.Compare(b.Severity, a.Severity),
+			cmp.Compare(b.EPSS, a.EPSS),
 			cmp.Compare(a.Host, b.Host),
 			cmp.Compare(a.Port, b.Port),
 			cmp.Compare(a.CheckID, b.CheckID),
@@ -284,6 +292,18 @@ func sortReport(r *Report) {
 		return cmp.Or(cmp.Compare(a.Host, b.Host), cmp.Compare(a.Port, b.Port), cmp.Compare(a.CheckID, b.CheckID))
 	})
 	slices.SortFunc(r.Hosts, func(a, b model.Host) int { return compareAddr(a.Address, b.Address) })
+}
+
+// compareBool sorts false before true.
+func compareBool(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case a:
+		return 1
+	default:
+		return -1
+	}
 }
 
 // compareAddr sorts IPs numerically (10.0.0.2 before 10.0.0.10) and falls

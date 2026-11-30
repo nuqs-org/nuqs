@@ -2,7 +2,7 @@
 {{define "content"}}{{with .Data}}
 <section class="page">
   <div class="pageHead">
-    <p><span class="badge {{badgeClass .Severity}}">{{.Severity}}</span>{{if .ReopenedHosts}} <span class="badge high">reopened</span>{{end}} {{if .HasCheck}}<a class="mono small checkLink" href="/checks/{{.CheckID}}">{{.CheckID}}</a>{{else}}<span class="mono small">{{.CheckID}}</span>{{end}}</p>
+    <p><span class="badge {{badgeClass .Severity}}">{{.Severity}}</span>{{if .ReopenedHosts}} <span class="badge high">reopened</span>{{end}}{{if .KEV}} <span class="badge critical" title="On CISA's list of vulnerabilities attackers are using right now">known exploited</span>{{end}}{{if .EPSS}} <span class="badge info" title="EPSS: the chance this CVE gets exploited in the next 30 days">{{percent .EPSS}} chance of exploit</span>{{end}} {{if .HasCheck}}<a class="mono small checkLink" href="/checks/{{.CheckID}}">{{.CheckID}}</a>{{else}}<span class="mono small">{{.CheckID}}</span>{{end}}</p>
     <h1>{{.Title}}</h1>
   </div>
   {{if .ReopenedHosts}}
