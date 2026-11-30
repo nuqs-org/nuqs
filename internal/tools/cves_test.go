@@ -152,3 +152,93 @@ func TestCVEInfoLinks(t *testing.T) {
 		t.Errorf("info = %+v", info)
 	}
 }
+
+func TestSearchCVEs(t *testing.T) {
+	dir := t.TempDir()
+	svc := &Service{DataDir: dir}
+	if p, err := svc.SearchCVEs(CVEQuery{}); err != nil || p.All != 0 || p.Items != nil {
+		t.Fatalf("no data: %+v %v", p, err)
+	}
+	db := importCVEs(t, dir)
+
+	first, err := svc.Advisories()
+	if err != nil || first == nil {
+		t.Fatal(err)
+	}
+	if again, _ := svc.Advisories(); again != first {
+		t.Error("an unchanged file should come from memory")
+	}
+
+	ids := func(p CVEPage) string {
+		var out []string
+		for _, it := range p.Items {
+			out = append(out, it.ID)
+		}
+		return strings.Join(out, ",")
+	}
+	cases := []struct {
+		q    CVEQuery
+		want string
+	}{
+		{CVEQuery{}, "CVE-2024-6387,CVE-2021-23017,CVE-2023-0002,CVE-2016-6210,CVE-2022-9999"},
+		{CVEQuery{Exploited: true}, "CVE-2024-6387,CVE-2021-23017"},
+		{CVEQuery{Text: "NGINX"}, "CVE-2021-23017"},
+		{CVEQuery{Text: "cve-2016"}, "CVE-2016-6210"},
+		{CVEQuery{Text: "signal handler"}, "CVE-2024-6387"},
+		{CVEQuery{Severity: "info"}, "CVE-2022-9999"},
+		{CVEQuery{Sort: "epss"}, "CVE-2024-6387,CVE-2016-6210,CVE-2023-0002,CVE-2022-9999,CVE-2021-23017"},
+		{CVEQuery{Sort: "newest"}, "CVE-2024-6387,CVE-2023-0002,CVE-2022-9999,CVE-2021-23017,CVE-2016-6210"},
+		{CVEQuery{Text: "nothing like this"}, ""},
+	}
+	for _, c := range cases {
+		p, err := svc.SearchCVEs(c.q)
+		if err != nil || ids(p) != c.want || p.All != 5 {
+			t.Errorf("%+v: got %q (all %d), want %q", c.q, ids(p), p.All, c.want)
+		}
+	}
+
+	old := CVEPageSize
+	CVEPageSize = 2
+	t.Cleanup(func() { CVEPageSize = old })
+	p, _ := svc.SearchCVEs(CVEQuery{Page: 3, Text: "e", Sort: "newest", Severity: "high", Exploited: false})
+	if p.Pages != 1 || p.Page != 1 {
+		t.Errorf("a page past the end goes to the last one: %+v", p)
+	}
+	p, _ = svc.SearchCVEs(CVEQuery{Page: 2})
+	if p.Total != 5 || p.Pages != 3 || p.From != 3 || p.To != 4 || ids(p) != "CVE-2023-0002,CVE-2016-6210" {
+		t.Errorf("page 2 = %+v", p)
+	}
+	if p.Link(3) != "page=3" {
+		t.Errorf("link = %q", p.Link(3))
+	}
+	p.Query = CVEQuery{Text: "open ssh", Severity: "high", Exploited: true, Sort: "epss"}
+	if p.Link(1) != "exploited=1&q=open+ssh&severity=high&sort=epss" {
+		t.Errorf("link with a search = %q", p.Link(1))
+	}
+	if it := cveItem(db.Advisories["CVE-2024-6387"]); strings.Join(it.Products, ",") != "openssh" || !it.KEV || it.Score != 8.1 {
+		t.Errorf("item = %+v", it)
+	}
+
+	// A changed file is read again, a broken one is an error.
+	if err := os.WriteFile(filepath.Join(dir, advisory.FileName), []byte("broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SearchCVEs(CVEQuery{}); err == nil {
+		t.Error("broken data should be an error")
+	}
+	if err := os.Remove(filepath.Join(dir, advisory.FileName)); err != nil {
+		t.Fatal(err)
+	}
+	if db, err := svc.Advisories(); db != nil || err != nil {
+		t.Errorf("deleted data: %v %v", db, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, advisory.FileName), nil, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o000); err == nil {
+		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+		if _, err := svc.Advisories(); err == nil && os.Geteuid() != 0 {
+			t.Error("an unreadable folder should be an error")
+		}
+	}
+}

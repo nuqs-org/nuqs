@@ -111,7 +111,7 @@ They're always **inferred**: we only saw a version number, and Linux distros oft
 
 To see a lot of CVEs at once, `lab/cve/docker-compose.yml` runs old Apache, nginx, Redis, MySQL and OpenSSH on 127.0.0.1 (the commands are at the top of the file).
 
-In the web UI, CVE findings say **known exploited** when attackers are using them, the Vulnerabilities tab can show only known exploited ones, only CVEs or only checks (the Type filter), and the Check library shows how fresh the CVE data is, with a **Check saved scans again** button for retro-scan.
+In the web UI, CVE findings say **known exploited** when attackers are using them, the Vulnerabilities tab can show only known exploited ones, only CVEs or only checks (the Type filter), the Check library shows how fresh the CVE data is, with a **Check saved scans again** button for retro-scan, and the **CVE library** lists every downloaded CVE, searchable by ID, product or description, with severity, known exploited and sort filters.
 
 ## Exit codes
 

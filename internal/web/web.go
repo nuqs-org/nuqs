@@ -43,7 +43,7 @@ var severityLevels = []string{"critical", "high", "medium", "low", "info"}
 const cspPolicy = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
 
 // pages are the full workspace pages, each filling the "content" block of layout.html.
-var pages = []string{"scans.html", "new.html", "settings.html", "scan.html", "host.html", "finding.html", "checks.html", "check.html", "users.html"}
+var pages = []string{"scans.html", "new.html", "settings.html", "scan.html", "host.html", "finding.html", "checks.html", "check.html", "cves.html", "users.html"}
 
 // authPages are standalone screens rendered without workspace chrome.
 var authPages = []string{"setup.html", "login.html", "reset_password.html"}
@@ -80,8 +80,16 @@ func New(svc *tools.Service, scans *tools.Scans, addr string) (*Handler, error) 
 		"lines":      splitLines,
 		"refHost":    refHost,
 		"percent":    func(f float64) string { return strconv.FormatFloat(f*100, 'f', 1, 64) + "%" },
+		"shorten":    shorten,
+		"add":        func(a, b int) int { return a + b },
+		"sub":        func(a, b int) int { return a - b },
+		// cveLink is a link to another page of a CVE library search. The
+		// query comes from url.Values.Encode, so it's already escaped.
+		"cveLink": func(path string, p tools.CVEPage, page int) template.URL {
+			return template.URL(path + "?" + p.Link(page)) //nolint:gosec // built by url.Values.Encode
+		},
 	}
-	base, err := template.New("").Funcs(funcs).ParseFS(assets, "templates/layout.html", "templates/parts.html", "templates/checks_library.html")
+	base, err := template.New("").Funcs(funcs).ParseFS(assets, "templates/layout.html", "templates/parts.html", "templates/checks_library.html", "templates/cves_list.html")
 	if err != nil {
 		return nil, fmt.Errorf("web: parse templates: %w", err)
 	}
@@ -155,6 +163,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /scans/{id}/vulns/{check}", h.findingPage)
 	mux.HandleFunc("GET /checks", h.checksPage)
 	mux.HandleFunc("GET /checks/{id}", h.checkPage)
+	mux.HandleFunc("GET /cves", h.cvesPage)
+	mux.HandleFunc("GET /partials/cves", h.cvesPartial)
 	mux.HandleFunc("GET /partials/checks", h.checksPartial)
 	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/static/nuqs-logo.png", http.StatusMovedPermanently)
@@ -912,12 +922,61 @@ func (h *Handler) checkPage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	h.render(w, r, "check.html", page{
-		Title:  c.Title,
-		Nav:    "checks",
-		Crumbs: []crumb{{Label: "Check library", Href: "/checks"}, {Label: c.Title}},
-		Data:   c,
-	})
+	nav, crumbs := "checks", []crumb{{Label: "Check library", Href: "/checks"}, {Label: c.Title}}
+	if advisory.IsCVE(c.ID) {
+		nav, crumbs = "cves", []crumb{{Label: "CVE library", Href: "/cves"}, {Label: c.Title}}
+	}
+	h.render(w, r, "check.html", page{Title: c.Title, Nav: nav, Crumbs: crumbs, Data: c})
+}
+
+// --- CVE library ---
+
+func readCVEQuery(q url.Values) tools.CVEQuery {
+	query := tools.CVEQuery{Text: strings.TrimSpace(q.Get("q")), Exploited: q.Get("exploited") == "1"}
+	if sev, err := model.ParseSeverity(q.Get("severity")); err == nil {
+		query.Severity = sev.String()
+	}
+	if s := q.Get("sort"); s == "newest" || s == "epss" {
+		query.Sort = s
+	}
+	query.Page, _ = strconv.Atoi(q.Get("page"))
+	return query
+}
+
+func (h *Handler) cvesPage(w http.ResponseWriter, r *http.Request) {
+	p, err := h.Service.SearchCVEs(readCVEQuery(r.URL.Query()))
+	if err != nil {
+		http.Error(w, "Couldn't read the CVE data: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	h.render(w, r, "cves.html", page{Title: "CVE library", Nav: "cves", Crumbs: []crumb{{Label: "CVE library"}}, Data: p})
+}
+
+func (h *Handler) cvesPartial(w http.ResponseWriter, r *http.Request) {
+	p, err := h.Service.SearchCVEs(readCVEQuery(r.URL.Query()))
+	if err != nil {
+		http.Error(w, "Couldn't read the CVE data.", http.StatusInternalServerError)
+		return
+	}
+	var buf bytes.Buffer
+	if err := h.parts.ExecuteTemplate(&buf, "cves_list.html", p); err != nil {
+		http.Error(w, "template error", http.StatusInternalServerError)
+		return
+	}
+	writeHTML(w, buf.Bytes())
+}
+
+// shorten cuts text to about n characters at a word boundary.
+func shorten(s string, n int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if len(s) <= n {
+		return s
+	}
+	cut := strings.LastIndex(s[:n], " ")
+	if cut < n/2 {
+		cut = n
+	}
+	return strings.TrimRight(s[:cut], ",.;:") + "…"
 }
 
 func (h *Handler) checksPartial(w http.ResponseWriter, r *http.Request) {

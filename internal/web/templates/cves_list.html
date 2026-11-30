@@ -1,0 +1,14 @@
+<!-- One page of CVE library results, rendered by Go html/template. -->
+{{if .Items}}<p class="small subtle cveCount">Showing {{.From}}–{{.To}} of {{.Total}}{{if ne .Total .All}} matching ({{.All}} in total){{end}}</p>
+<div class="checkGrid">{{range .Items}}<a class="checkCard" href="/checks/{{.ID}}">
+  <span class="cveBadges"><span class="badge {{badgeClass .Severity}}">{{.Severity}}{{if .Score}} {{printf "%.1f" .Score}}{{end}}</span>{{if .KEV}} <span class="badge critical">known exploited</span>{{end}}</span>
+  <h3 class="mono">{{.ID}}</h3>
+  <p class="checkSummary">{{shorten .Summary 160}}</p>
+  <p class="small subtle">{{join .Products ", "}}{{if .EPSS}} · {{percent .EPSS}} chance of exploit{{end}}{{if not .Published.IsZero}} · {{.Published.Year}}{{end}}</p>
+</a>{{end}}</div>
+{{if gt .Pages 1}}<nav class="pager" aria-label="Pages">
+  {{if gt .Page 1}}<a class="button" href="{{cveLink "/cves" . (sub .Page 1)}}" hx-get="{{cveLink "/partials/cves" . (sub .Page 1)}}" hx-target="#cveList" hx-swap="innerHTML">Previous</a>{{end}}
+  <span class="small subtle">Page {{.Page}} of {{.Pages}}</span>
+  {{if lt .Page .Pages}}<a class="button" href="{{cveLink "/cves" . (add .Page 1)}}" hx-get="{{cveLink "/partials/cves" . (add .Page 1)}}" hx-target="#cveList" hx-swap="innerHTML">Next</a>{{end}}
+</nav>{{end}}
+{{else}}<p class="emptyRow">No CVEs match this search.</p>{{end}}

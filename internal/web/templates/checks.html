@@ -29,7 +29,7 @@
       {{with index .Data.CVEData "epss"}}<div><dt>Exploit chance (EPSS)</dt><dd>{{.Count}} · updated {{clock .Updated}}</dd></div>{{end}}
     </dl>
     <p class="small subtle">Run <span class="mono">nuqs update</span> to get the newest data. Then check your saved scans for new CVEs, no scanning needed.</p>
-    <button type="button" id="rematchCVEs">Check saved scans again</button>
+    <p><a class="button" href="/cves">Browse all {{.Data.CVEs}} CVEs</a> <button type="button" id="rematchCVEs">Check saved scans again</button></p>
     <p class="small" id="rematchResult" role="status" aria-live="polite"></p>
     {{else}}
     <p>No CVE data yet. Run <span class="mono">nuqs update</span> once, and every scan gets matched against the known CVEs for what it finds, on top of the checks above.</p>

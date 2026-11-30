@@ -1,0 +1,36 @@
+<!-- CVE library: every downloaded CVE, searchable, a page at a time. -->
+{{define "content"}}{{with .Data}}
+<section class="page">
+  <div class="pageHead"><h1>CVE library</h1><p>{{if .All}}Every scan is matched against these {{.All}} known CVEs. Click one for the details, fix and sources.{{else}}The known CVEs every scan is matched against.{{end}}</p></div>
+  {{if .All}}
+  <form id="cveFilters" class="checkFilters" method="get" action="/cves" hx-get="/partials/cves" hx-target="#cveList" hx-swap="innerHTML" hx-trigger="input changed delay:200ms from:#cveSearch, search from:#cveSearch, change">
+    <label class="searchLabel">
+      <span class="visuallyHidden">Search CVEs</span>
+      <input type="search" id="cveSearch" name="q" value="{{.Query.Text}}" placeholder="Search by CVE ID, product or description">
+    </label>
+    <label class="filter{{if .Query.Severity}} on{{end}}"><span>Severity</span>
+      <select name="severity">
+        <option value="">All</option>
+        <option value="critical"{{if eq .Query.Severity "critical"}} selected{{end}}>Critical</option>
+        <option value="high"{{if eq .Query.Severity "high"}} selected{{end}}>High</option>
+        <option value="medium"{{if eq .Query.Severity "medium"}} selected{{end}}>Medium</option>
+        <option value="low"{{if eq .Query.Severity "low"}} selected{{end}}>Low</option>
+        <option value="info"{{if eq .Query.Severity "info"}} selected{{end}}>Info</option>
+      </select>
+    </label>
+    <label class="filter{{if ne .Query.Sort ""}}{{if ne .Query.Sort "risk"}} on{{end}}{{end}}"><span>Sort</span>
+      <select name="sort">
+        <option value="risk"{{if or (eq .Query.Sort "") (eq .Query.Sort "risk")}} selected{{end}}>Most urgent</option>
+        <option value="epss"{{if eq .Query.Sort "epss"}} selected{{end}}>Most likely exploited</option>
+        <option value="newest"{{if eq .Query.Sort "newest"}} selected{{end}}>Newest</option>
+      </select>
+    </label>
+    <label class="checkToggle"><input type="checkbox" name="exploited" value="1"{{if .Query.Exploited}} checked{{end}}> Known exploited only</label>
+    <noscript><button type="submit">Search</button></noscript>
+  </form>
+  <div id="cveList" aria-live="polite">{{template "cves_list.html" .}}</div>
+  {{else}}
+  <div class="card cveCard"><p>No CVE data yet. Run <span class="mono">nuqs update</span> once, and every scan gets matched against the known CVEs for what it finds.</p></div>
+  {{end}}
+</section>
+{{end}}{{end}}

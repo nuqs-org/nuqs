@@ -101,6 +101,8 @@ type Service struct {
 	// DataDir is where "nuqs update" keeps the CVE data. Scans match every
 	// service against it. Empty means no CVE matching.
 	DataDir string
+
+	cves cveCache // the CVE data, read again only when the file changes
 }
 
 // ListChecks returns metadata for every registered check.

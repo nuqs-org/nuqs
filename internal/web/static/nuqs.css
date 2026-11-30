@@ -335,3 +335,9 @@ dialog::backdrop {background:#00000066}
 .tlStatus.reopened::before {background:var(--critical)}
 .tlStatus.fixed::before {background:var(--ok)}
 .tlStatus.not_checked::before,.tlStatus.not_found::before {background:var(--sub)}
+
+/* CVE library. */
+.checkToggle {display:flex;align-items:center;gap:6px;font-size:13px;color:var(--sub);height:36px}
+.cveCount {margin:14px 0 8px}
+.cveBadges {display:flex;gap:6px;flex-wrap:wrap}
+.pager {display:flex;align-items:center;justify-content:center;gap:12px;margin:16px 0}

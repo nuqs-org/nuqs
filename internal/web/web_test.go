@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -670,5 +672,53 @@ func TestCheckLibraryWithoutCVEData(t *testing.T) {
 	mustContain(t, "check library", body, "No CVE data yet. Run")
 	if strings.Contains(body, `id="rematchCVEs"`) {
 		t.Error("no retro-scan button without CVE data")
+	}
+}
+
+func TestCVELibrary(t *testing.T) {
+	h := newTestWeb(t, &fakeRunner{xml: cveXML})
+	h.Service.DataDir = t.TempDir()
+	code, body := get(t, h, "/cves")
+	if code != http.StatusOK || !strings.Contains(body, "No CVE data yet.") || strings.Contains(body, `id="cveSearch"`) {
+		t.Fatalf("no data: %d", code)
+	}
+	if _, _, err := (&advisory.Updater{Dir: h.Service.DataDir}).Import("../advisory/testdata/feeds"); err != nil {
+		t.Fatal(err)
+	}
+
+	_, body = get(t, h, "/cves")
+	mustContain(t, "CVE library", body, "these 5 known CVEs", `id="cveSearch"`, `href="/checks/CVE-2024-6387"`, "high 8.1", "known exploited",
+		"A signal handler race condition", "openssh · 60.5% chance of exploit · 2024", "Showing 1–5 of 5", `aria-current="page"`, "CVE library")
+	_, body = get(t, h, "/partials/cves?q=nginx")
+	mustContain(t, "search", body, "CVE-2021-23017", "Showing 1–1 of 1 matching (5 in total)")
+	if strings.Contains(body, "CVE-2024-6387") || strings.Contains(body, "<html") {
+		t.Errorf("search should only return the matching cards:\n%s", body)
+	}
+	_, body = get(t, h, "/cves?exploited=1&severity=high&sort=epss")
+	mustContain(t, "filters", body, `name="exploited" value="1" checked`, `value="high" selected`, `value="epss" selected`, "CVE-2024-6387", "CVE-2021-23017")
+	_, body = get(t, h, "/partials/cves?q=nothing-like-this")
+	mustContain(t, "no match", body, "No CVEs match this search.")
+
+	old := tools.CVEPageSize
+	tools.CVEPageSize = 2
+	t.Cleanup(func() { tools.CVEPageSize = old })
+	_, body = get(t, h, "/cves?page=2&sort=newest")
+	mustContain(t, "paging", body, "Showing 3–4 of 5", "Page 2 of 3", `href="/cves?sort=newest"`, `href="/cves?page=3&amp;sort=newest"`, `hx-get="/partials/cves?page=3&amp;sort=newest"`)
+
+	_, body = get(t, h, "/checks/CVE-2024-6387")
+	mustContain(t, "CVE page", body, `href="/cves"`, "CVE library")
+	_, body = get(t, h, "/checks")
+	mustContain(t, "check library", body, `href="/cves">Browse all 5 CVEs`)
+
+	if err := os.WriteFile(filepath.Join(h.Service.DataDir, advisory.FileName), []byte("broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/cves", "/partials/cves"} {
+		if code, _ := get(t, h, path); code != http.StatusInternalServerError {
+			t.Errorf("%s with broken data: %d", path, code)
+		}
+	}
+	if shorten("short", 10) != "short" || shorten("one two three four", 9) != "one two…" || shorten("abcdefghijklmnop", 6) != "abcdef…" {
+		t.Error("shorten")
 	}
 }
