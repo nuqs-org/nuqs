@@ -617,7 +617,26 @@ func TestCVEFindings(t *testing.T) {
 		t.Error("known exploited CVEs should be listed first")
 	}
 	_, body = get(t, h, "/scans/"+scan.ID+"?tab=fixes")
-	mustContain(t, "fixes tab", body, "Upgrade OpenSSH")
+	mustContain(t, "fixes tab", body, "Upgrade OpenSSH", `title="Fixes a CVE attackers are using right now">known exploited`)
+	if strings.Index(body, "Upgrade OpenSSH") > strings.Index(body, "Unencrypted Telnet") {
+		t.Error("fixes for known exploited CVEs should be listed first")
+	}
+	_, body = get(t, h, "/scans/"+scan.ID+"/hosts/127.0.0.1")
+	mustContain(t, "host page", body, "CVE-2024-6387 in OpenSSH", "known exploited")
+
+	for kind, want := range map[string][2]bool{"exploited": {true, false}, "cve": {true, false}, "check": {false, true}} {
+		_, body = get(t, h, "/scans/"+scan.ID+"?tab=vulns&kind="+kind)
+		if strings.Contains(body, "CVE-2024-6387 in OpenSSH") != want[0] || strings.Contains(body, "Unencrypted Telnet") != want[1] {
+			t.Errorf("type filter %s: CVE %v, telnet %v", kind, !want[0], !want[1])
+		}
+		mustContain(t, "type filter "+kind, body, `value="`+kind+`" selected`, "Showing 1 of 2")
+	}
+	if _, body = get(t, h, "/scans/"+scan.ID+"/vulns/CVE-2024-6387?kind=check"); !strings.Contains(body, "No findings match these filters.") {
+		t.Error("the type filter should apply on the finding page too")
+	}
+
+	_, body = get(t, h, "/checks")
+	mustContain(t, "check library", body, "Known CVEs", "<strong>5 known CVEs</strong>", "CVEs (NVD)", "Known exploited list (CISA)", `id="rematchCVEs"`)
 
 	code, body := get(t, h, "/scans/"+scan.ID+"/vulns/CVE-2024-6387")
 	if code != http.StatusOK {
@@ -641,5 +660,15 @@ func TestGroupByFixCVEs(t *testing.T) {
 	rows := groupByFix(findings, nil)
 	if len(rows) != 1 || rows[0].Title != "Upgrade OpenSSH" || rows[0].Findings != 2 || rows[0].Hosts != 2 || rows[0].Severity != "critical" || len(rows[0].Instructions) != 2 {
 		t.Fatalf("one upgrade should fix every CVE of a product: %+v", rows)
+	}
+}
+
+func TestCheckLibraryWithoutCVEData(t *testing.T) {
+	h := newTestWeb(t, &fakeRunner{xml: cveXML})
+	h.Service.DataDir = t.TempDir()
+	_, body := get(t, h, "/checks")
+	mustContain(t, "check library", body, "No CVE data yet. Run")
+	if strings.Contains(body, `id="rematchCVEs"`) {
+		t.Error("no retro-scan button without CVE data")
 	}
 }

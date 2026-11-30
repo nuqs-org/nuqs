@@ -217,6 +217,8 @@ input[aria-invalid=true] {border-color:var(--critical)}
 .checkLink {text-decoration:none;color:var(--sub)}
 .checkLink:hover {color:var(--text);text-decoration:underline;text-underline-offset:3px}
 .checkGrid {display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.cveCard {margin-top:16px;display:grid;gap:10px;justify-items:start}
+.cveCard .metaList {width:100%;max-width:520px}
 .checkCard {background:var(--panel);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px 18px;display:grid;gap:6px;align-content:start;text-decoration:none;transition:transform .12s,background-color .12s}
 .checkCard:hover {transform:translateY(-2px);background:var(--hover);box-shadow:var(--shadow),0 6px 18px #0000001f}
 .checkCard .badge,.finding .badge {justify-self:start}

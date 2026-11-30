@@ -9,7 +9,7 @@
   <h2 class="groupTitle">Findings</h2>
   {{if .Findings}}<div class="findingList">{{range .Findings}}
     <article class="card finding">
-      <header><span class="badge {{badgeClass .Severity.String}}">{{.Severity}}</span><h3><a href="/scans/{{$.Data.ScanID}}/vulns/{{.CheckID}}">{{.Title}}</a></h3></header>
+      <header><span class="badge {{badgeClass .Severity.String}}">{{.Severity}}</span><h3><a href="/scans/{{$.Data.ScanID}}/vulns/{{.CheckID}}">{{.Title}}</a></h3>{{if .KEV}}<span class="badge critical" title="On CISA's list of vulnerabilities attackers are using right now">known exploited</span>{{end}}</header>
       <p class="mono small">port {{.Port}}/{{.Protocol}} · {{.CheckID}}{{if .Confidence}} · <span title="{{if eq .Confidence "confirmed"}}We saw this happen.{{else}}Worked out from the version number or the port, not seen directly.{{end}}">{{.Confidence}}</span>{{end}}</p>
       <p><b>What we saw</b> <span class="preLine">{{.Evidence}}</span></p>
       <p><b>Fix</b> {{.Fix}}</p>

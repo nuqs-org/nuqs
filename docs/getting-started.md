@@ -109,6 +109,10 @@ They're always **inferred**: we only saw a version number, and Linux distros oft
 
 **Retro-scan:** when new CVE data comes in, `nuqs update` checks the newest saved scan of every set of targets again, without scanning. New CVEs are added to that scan with "Found by retro-scan on <date>" and show up as new in `nuqs diff`. The web server does the same with `POST /api/cves/rematch`, and `GET /api/status` says how many CVEs it knows and how fresh they are.
 
+To see a lot of CVEs at once, `lab/cve/docker-compose.yml` runs old Apache, nginx, Redis, MySQL and OpenSSH on 127.0.0.1 (the commands are at the top of the file).
+
+In the web UI, CVE findings say **known exploited** when attackers are using them, the Vulnerabilities tab can show only known exploited ones, only CVEs or only checks (the Type filter), and the Check library shows how fresh the CVE data is, with a **Check saved scans again** button for retro-scan.
+
 ## Exit codes
 
 | Code | Meaning |

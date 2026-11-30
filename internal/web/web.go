@@ -25,6 +25,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nuqs-org/nuqs/internal/advisory"
 	"github.com/nuqs-org/nuqs/internal/auth"
 	"github.com/nuqs-org/nuqs/internal/check"
 	"github.com/nuqs-org/nuqs/internal/diff"
@@ -202,6 +203,8 @@ type page struct {
 type checksLibrary struct {
 	Checks   []tools.CheckInfo
 	Severity string
+	CVEs     int                        // known CVEs in the CVE data, 0 before "nuqs update"
+	CVEData  map[string]advisory.Source // when each source was last updated
 }
 
 func (h *Handler) render(w http.ResponseWriter, r *http.Request, name string, p page) {
@@ -420,9 +423,10 @@ type vulnRow struct {
 type findingFilters struct {
 	Severity   string
 	Confidence model.Confidence
+	Kind       string // "exploited" (known exploited CVEs), "cve" or "check", empty for all
 }
 
-func (f findingFilters) Active() bool { return f.Severity != "" || f.Confidence != "" }
+func (f findingFilters) Active() bool { return f.Severity != "" || f.Confidence != "" || f.Kind != "" }
 
 func readFindingFilters(query url.Values) findingFilters {
 	var filters findingFilters
@@ -432,12 +436,17 @@ func readFindingFilters(query url.Values) findingFilters {
 	if confidence := model.Confidence(query.Get("confidence")); confidence.Valid() {
 		filters.Confidence = confidence
 	}
+	if kind := query.Get("kind"); kind == "exploited" || kind == "cve" || kind == "check" {
+		filters.Kind = kind
+	}
 	return filters
 }
 
 func (f findingFilters) matches(finding model.Finding) bool {
+	isCVE := advisory.IsCVE(finding.CheckID)
 	return (f.Severity == "" || finding.Severity.String() == f.Severity) &&
-		(f.Confidence == "" || finding.Confidence == f.Confidence)
+		(f.Confidence == "" || finding.Confidence == f.Confidence) &&
+		(f.Kind == "" || f.Kind == "exploited" && finding.KEV || f.Kind == "cve" && isCVE || f.Kind == "check" && !isCVE)
 }
 
 func (f findingFilters) DetailQuery() string {
@@ -450,6 +459,9 @@ func (f findingFilters) DetailQuery() string {
 	}
 	if f.Confidence != "" {
 		query.Set("confidence", string(f.Confidence))
+	}
+	if f.Kind != "" {
+		query.Set("kind", f.Kind)
 	}
 	return "?" + query.Encode()
 }
@@ -501,6 +513,7 @@ type fixInstruction struct {
 }
 
 type fixRow struct {
+	KEV          bool // one of its findings is a known exploited CVE
 	SharedFix    string
 	Title        string
 	Severity     string
@@ -545,6 +558,7 @@ func groupByFix(findings []model.Finding, checks []check.Check) []fixRow {
 			groups[key] = g
 		}
 		g.highest = max(g.highest, finding.Severity)
+		g.row.KEV = g.row.KEV || finding.KEV
 		g.row.Findings++
 		g.hosts[finding.Host] = true
 		instruction := fixInstruction{CheckID: finding.CheckID, Title: finding.Title, Text: finding.Fix}
@@ -563,7 +577,7 @@ func groupByFix(findings []model.Finding, checks []check.Check) []fixRow {
 		rows = append(rows, g.row)
 	}
 	slices.SortFunc(rows, func(a, b fixRow) int {
-		return cmp.Or(cmp.Compare(severityRank(a.Severity), severityRank(b.Severity)),
+		return cmp.Or(kevFirst(a.KEV, b.KEV), cmp.Compare(severityRank(a.Severity), severityRank(b.Severity)),
 			cmp.Compare(a.Title, b.Title), cmp.Compare(a.Instructions[0].CheckID, b.Instructions[0].CheckID))
 	})
 	return rows
@@ -885,7 +899,11 @@ func (h *Handler) findingPage(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) checksPage(w http.ResponseWriter, r *http.Request) {
 	severity := r.URL.Query().Get("severity")
-	h.render(w, r, "checks.html", page{Title: "Check library", Nav: "checks", Crumbs: []crumb{{Label: "Check library"}}, Data: checksLibrary{Checks: h.Service.FilterChecksWithSeverity(r.URL.Query().Get("q"), severity), Severity: severity}})
+	data := checksLibrary{Checks: h.Service.FilterChecksWithSeverity(r.URL.Query().Get("q"), severity), Severity: severity}
+	if db, err := h.Service.Advisories(); err == nil && db != nil {
+		data.CVEs, data.CVEData = db.Len(), db.Sources
+	}
+	h.render(w, r, "checks.html", page{Title: "Check library", Nav: "checks", Crumbs: []crumb{{Label: "Check library"}}, Data: data})
 }
 
 func (h *Handler) checkPage(w http.ResponseWriter, r *http.Request) {

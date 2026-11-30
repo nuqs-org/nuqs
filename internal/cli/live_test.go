@@ -98,8 +98,18 @@ func TestScanWithLiveProgress(t *testing.T) {
 		t.Error("the report goes to stdout as usual")
 	}
 	e := errOut.String()
-	if !strings.Contains(e, "\r\033[K") || !strings.Contains(e, "Scanned in ") || strings.Contains(e, "Finding hosts and open ports with Nmap") {
-		t.Errorf("stderr should be the live line, then how long it took: %q", e)
+	if !strings.Contains(e, "\r\033[K") || strings.Contains(e, "Scanned in ") || strings.Contains(e, "Finding hosts and open ports with Nmap") {
+		t.Errorf("stderr should be the live line only, the report says how long it took: %q", e)
+	}
+	if !strings.HasPrefix(out.String(), "Scanned 192.168.1.0/30 in ") {
+		t.Errorf("the report should start with how long it took:\n%s", out)
+	}
+
+	// JSON has no text header, so the live line says how long it took.
+	app, _, errOut = newApp(t, &fakeRunner{})
+	app.LiveProgress = true
+	if code := app.Run(context.Background(), []string{"scan", "--json", "192.168.1.0/30"}); code != ExitOK || !strings.Contains(errOut.String(), "Scanned in ") {
+		t.Errorf("json scan: exit %d, stderr %q", code, errOut.String())
 	}
 
 	// A scan that can't run clears the line and only shows the error.

@@ -56,7 +56,7 @@
             <td><span class="badge {{badgeClass .Severity}}">{{.Severity}}</span></td>
             <td>
               <details class="fixDetails">
-                <summary><strong>{{.Title}}</strong></summary>
+                <summary><strong>{{.Title}}</strong>{{if .KEV}} <span class="badge critical" title="Fixes a CVE attackers are using right now">known exploited</span>{{end}}</summary>
                 {{$sharedFix := .SharedFix}}{{if $sharedFix}}<div>
                   <p>{{$sharedFix}}</p><button type="button" class="copy" data-fix="{{$sharedFix}}">Copy fix</button>
                   <p><strong>Check-specific guidance</strong></p>
@@ -91,6 +91,14 @@
             <option value="">All</option>
             <option value="confirmed"{{if eq .Filters.Confidence "confirmed"}} selected{{end}}>Confirmed</option>
             <option value="inferred"{{if eq .Filters.Confidence "inferred"}} selected{{end}}>Inferred</option>
+          </select>
+        </label>
+        <label class="filter{{if .Filters.Kind}} on{{end}}"><span>Type</span>
+          <select name="kind">
+            <option value="">All</option>
+            <option value="exploited"{{if eq .Filters.Kind "exploited"}} selected{{end}}>Known exploited</option>
+            <option value="cve"{{if eq .Filters.Kind "cve"}} selected{{end}}>CVEs</option>
+            <option value="check"{{if eq .Filters.Kind "check"}} selected{{end}}>Checks</option>
           </select>
         </label>
         <noscript><button type="submit">Apply</button></noscript>

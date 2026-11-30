@@ -239,7 +239,8 @@ func (a *App) scan(ctx context.Context, args []string) int {
 	}, onEvent)
 	if live != nil {
 		live.finish()
-		if rep != nil {
+		// The text report starts with how long it took, JSON doesn't.
+		if rep != nil && *asJSON {
 			fmt.Fprintf(a.Stderr, "Scanned in %s.\n\n", time.Since(started).Round(100*time.Millisecond))
 		}
 	}

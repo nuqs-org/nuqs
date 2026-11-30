@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -32,9 +33,21 @@ func Text(w io.Writer, r *engine.Report) error {
 	} else {
 		p.f("Findings (%d):\n", len(r.Findings))
 		tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(tw, "  SEVERITY\tCONFIDENCE\tHOST\tPORT\tCHECK\tTITLE")
+		kev := slices.ContainsFunc(r.Findings, func(f model.Finding) bool { return f.KEV })
+		if kev {
+			fmt.Fprintln(tw, "  SEVERITY\tEXPLOITED\tCONFIDENCE\tHOST\tPORT\tCHECK\tTITLE")
+		} else {
+			fmt.Fprintln(tw, "  SEVERITY\tCONFIDENCE\tHOST\tPORT\tCHECK\tTITLE")
+		}
 		for _, f := range r.Findings {
-			fmt.Fprintf(tw, "  %s\t%s\t%s\t%d/%s\t%s\t%s\n", strings.ToUpper(f.Severity.String()), confidence(f), f.Host, f.Port, f.Protocol, f.CheckID, f.Title)
+			exploited := ""
+			if kev {
+				exploited = "-\t"
+				if f.KEV {
+					exploited = "yes\t"
+				}
+			}
+			fmt.Fprintf(tw, "  %s\t%s%s\t%s\t%d/%s\t%s\t%s\n", strings.ToUpper(f.Severity.String()), exploited, confidence(f), f.Host, f.Port, f.Protocol, f.CheckID, f.Title)
 		}
 		if err := tw.Flush(); err != nil {
 			return err

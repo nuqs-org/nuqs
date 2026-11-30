@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -54,7 +55,8 @@ func TestUpdateFromFilesAndRetroScan(t *testing.T) {
 	}
 
 	// A scan now finds the CVE right away.
-	if got := run(ExitOK, "scan", "10.0.0.5", "-p", "22"); !strings.Contains(got, "CVE-2024-6387 in OpenSSH") || !strings.Contains(got, "KNOWN EXPLOITED, EPSS 60.5%") {
+	if got := run(ExitOK, "scan", "10.0.0.5", "-p", "22"); !strings.Contains(got, "CVE-2024-6387 in OpenSSH") || !strings.Contains(got, "KNOWN EXPLOITED, EPSS 60.5%") ||
+		!regexp.MustCompile(`SEVERITY\s+EXPLOITED\s+CONFIDENCE`).MatchString(got) || !regexp.MustCompile(`HIGH\s+yes\s+inferred`).MatchString(got) {
 		t.Errorf("scan with CVE data:\n%s", got)
 	}
 	if got := run(ExitOK, "rematch"); !strings.Contains(got, "no new CVEs in the newest 1 saved scan.") {

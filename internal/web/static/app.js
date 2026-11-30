@@ -365,6 +365,30 @@ function elapsed(seconds) {
   return seconds > 0 && seconds < 0.1 ? seconds.toFixed(2) + "s" : seconds.toFixed(1) + "s";
 }
 
+// Retro-scan: match the saved scans against the CVE data again, no scanning.
+const rematch = byId("rematchCVEs");
+if (rematch) {
+  rematch.onclick = async () => {
+    const result = byId("rematchResult");
+    rematch.disabled = true;
+    result.textContent = "Checking…";
+    try {
+      const response = await fetch("/api/cves/rematch", {method: "POST"});
+      if (response.status === 401) { location.href = "/login"; return; }
+      if (!response.ok) throw new Error((await response.text()).trim());
+      const r = await response.json();
+      result.textContent = r.new === 0
+        ? "No new CVEs in your saved scans."
+        : r.new + (r.new === 1 ? " new CVE" : " new CVEs") + " on " + r.hosts + (r.hosts === 1 ? " host" : " hosts") + ", see them in Scans." +
+          (r.exploited ? " " + r.exploited + " known exploited, fix " + (r.exploited === 1 ? "it" : "those") + " first." : "");
+    } catch (err) {
+      result.textContent = err.message || "Couldn't check the saved scans.";
+    } finally {
+      rematch.disabled = false;
+    }
+  };
+}
+
 const stop = byId("stopScan");
 if (stop) {
   const dialog = byId("stopScanDialog");

@@ -19,5 +19,21 @@
   </label>
   </div>
   <div id="catalog" class="checkGrid" aria-live="polite">{{template "checks_library.html" .Data.Checks}}</div>
+  <div class="card cveCard">
+    <h2>Known CVEs</h2>
+    {{if .Data.CVEs}}
+    <p>Every scan is also matched against <strong>{{.Data.CVEs}} known CVEs</strong>, each one works like a check. Findings link to the CVE, and the ones attackers are using right now say <span class="badge critical">known exploited</span>.</p>
+    <dl class="metaList">
+      {{with index .Data.CVEData "nvd"}}<div><dt>CVEs (NVD)</dt><dd>{{.Count}} · updated {{clock .Updated}}</dd></div>{{end}}
+      {{with index .Data.CVEData "kev"}}<div><dt>Known exploited list (CISA)</dt><dd>{{.Count}} · updated {{clock .Updated}}</dd></div>{{end}}
+      {{with index .Data.CVEData "epss"}}<div><dt>Exploit chance (EPSS)</dt><dd>{{.Count}} · updated {{clock .Updated}}</dd></div>{{end}}
+    </dl>
+    <p class="small subtle">Run <span class="mono">nuqs update</span> to get the newest data. Then check your saved scans for new CVEs, no scanning needed.</p>
+    <button type="button" id="rematchCVEs">Check saved scans again</button>
+    <p class="small" id="rematchResult" role="status" aria-live="polite"></p>
+    {{else}}
+    <p>No CVE data yet. Run <span class="mono">nuqs update</span> once, and every scan gets matched against the known CVEs for what it finds, on top of the checks above.</p>
+    {{end}}
+  </div>
 </section>
 {{end}}

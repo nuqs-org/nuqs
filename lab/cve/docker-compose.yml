@@ -1,0 +1,24 @@
+# Old versions of common servers with lots of known CVEs, for trying CVE matching. 127.0.0.1 only, never expose it.
+#
+#   docker compose -f lab/cve/docker-compose.yml -p nuqs-cve-lab up -d --build
+#   nuqs scan -Pn -p 13022,13080,13081,13306,13379 127.0.0.1
+#   docker compose -f lab/cve/docker-compose.yml -p nuqs-cve-lab down --rmi local
+services:
+  apache:   # Apache 2.4.49: path traversal CVE-2021-41773 and CVE-2021-42013 (both known exploited), plus ~30 more
+    image: httpd:2.4.49
+    ports: ["127.0.0.1:13080:80"]
+  nginx:    # nginx 1.16.1: resolver bug CVE-2021-23017 and a few more
+    image: nginx:1.16.1
+    ports: ["127.0.0.1:13081:80"]
+  redis:    # Redis 5.0.7: a long list of 2021 to 2023 CVEs
+    image: redis:5.0.7
+    ports: ["127.0.0.1:13379:6379"]
+  mysql:    # MySQL 5.7.30: Oracle fixes dozens of CVEs every quarter
+    image: mysql:5.7.30
+    platform: linux/amd64   # only built for amd64, runs emulated on Apple Silicon
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    ports: ["127.0.0.1:13306:3306"]
+  ssh:      # OpenSSH 8.1p1: CVE-2023-38408 and others
+    build: ./ssh
+    ports: ["127.0.0.1:13022:22"]
