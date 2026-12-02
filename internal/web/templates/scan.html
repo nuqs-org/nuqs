@@ -1,5 +1,5 @@
 <!-- One scan: hosts and vulnerabilities tabs, with scan details and the severity ring on the side. -->
-{{define "actions"}}{{with .Data}}{{if eq .Status "running"}}<button type="button" id="stopScan" aria-keyshortcuts="Escape" title="Stop scan (Esc)" data-id="{{.ID}}">Stop</button>{{else if .Report}}<details class="exportMenu"><summary>Export</summary><div><a href="/api/scans/{{.ID}}/report" download>JSON</a><a href="/api/scans/{{.ID}}/report/html" download>HTML</a><a href="/scans/{{.ID}}/report/print" target="_blank" rel="noopener">PDF</a><a href="/api/scans/{{.ID}}/report/csv" download>CSV</a></div></details>{{end}}<a class="button primary" href="/scans/new">New scan</a>{{end}}{{end}}
+{{define "actions"}}{{with .Data}}{{if eq .Status "running"}}<button type="button" id="stopScan" aria-keyshortcuts="Escape" title="Stop scan (Esc)" data-id="{{.ID}}">Stop</button>{{else}}{{if .Report}}<details class="exportMenu"><summary>Export</summary><div><a href="/api/scans/{{.ID}}/report" download>JSON</a><a href="/api/scans/{{.ID}}/report/html" download>HTML</a><a href="/scans/{{.ID}}/report/print" target="_blank" rel="noopener">PDF</a><a href="/api/scans/{{.ID}}/report/csv" download>CSV</a></div></details>{{end}}{{if .CanDelete}}<button type="button" id="deleteScan" class="dangerButton" data-id="{{.ID}}">Delete</button>{{end}}{{end}}<a class="button primary" href="/scans/new">New scan</a>{{end}}{{end}}
 {{define "content"}}{{with .Data}}
 <section class="page" {{if eq .Status "running"}}data-watch="{{.ID}}"{{end}}>
   <div class="pageHead">
@@ -22,11 +22,27 @@
     <div>
       <p class="phase" id="phase" aria-live="polite">{{.Phase}}</p>
       <div class="progressBar" role="progressbar" aria-label="Scan progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{whole .Percent}}" id="progressBar"><i id="progressFill" style="width:{{whole .Percent}}%"></i></div>
-      <p class="progressNumbers"><span id="percentText">{{whole .Percent}}%</span> · <span id="remaining">{{if .Remaining}}{{.Remaining}}{{else}}working out the time left{{end}}</span> · <span id="elapsed" class="mono">{{duration .Elapsed.Seconds}}</span> so far</p>
+      <p class="progressNumbers"><span id="percentText">{{whole .Percent}}%</span> · <span id="remaining">{{if .Remaining}}{{.Remaining}}{{else}}working out the time left{{end}}</span> · <span id="elapsed" class="mono">{{duration .Elapsed.Seconds}}</span> so far · <span id="hostsFound">{{.HostsFound}} hosts found</span></p>
+      <p class="liveActivity" id="liveActivity" aria-live="polite">Starting the scan…</p>
+      <p class="liveStats"><span id="liveChecks">0 checks complete</span> · <span id="liveFindings">0 findings</span></p>
+      <div id="liveHosts" class="liveHosts" aria-live="polite"></div>
     </div>
   </div>
-  {{else if eq .Status "failed"}}
+  {{else}}
+  {{if .CanDelete}}
+  <dialog id="deleteScanDialog" aria-labelledby="deleteScanTitle" aria-describedby="deleteScanDescription">
+    <h2 id="deleteScanTitle">Delete this scan?</h2>
+    <p id="deleteScanDescription">This removes "{{.Name}}" along with its hosts, findings and errors. You can't undo this.</p>
+    <p class="formError" id="deleteScanError" role="alert" hidden></p>
+    <div class="dialogActions">
+      <button type="button" id="cancelDeleteScan">Cancel</button>
+      <button type="button" class="danger" id="confirmDeleteScan">Delete scan</button>
+    </div>
+  </dialog>
+  {{end}}
+  {{if eq .Status "failed"}}
   <div class="card errorCard" role="alert"><h2>The scan couldn't run</h2><p>{{.Error}}</p></div>
+  {{end}}
   {{end}}
 
   <div class="resultsLayout">
@@ -116,6 +132,7 @@
         </table>{{else}}<p class="emptyRow">{{if .Filters.Active}}No findings match these filters.{{else}}Nothing found. Every check that ran came back clean.{{end}}</p>{{end}}
       </div>
       {{end}}
+      {{end}}
       {{if .Errors}}
       <div class="card warnCard">
         <h2>{{len .Errors}} {{if eq (len .Errors) 1}}check{{else}}checks{{end}} couldn't finish</h2>
@@ -123,10 +140,8 @@
         <ul class="errorList">{{range .Errors}}<li><span class="mono">{{.Host}}:{{.Port}}</span> · {{.CheckID}} · {{.Error}}</li>{{end}}</ul>
       </div>
       {{end}}
-      {{else if eq .Status "running"}}
-      <p class="emptyRow">Hosts and findings show up here when the scan finishes.</p>
-      {{else if eq .Status "stopped"}}
-      <p class="emptyRow card">Stopped before Nmap finished finding hosts, so there's nothing to show. <a href="/scans/new">Start a new scan</a></p>
+      {{if eq .Status "stopped"}}
+        {{if .Report}}<p class="emptyRow card">Stopped early. Hosts and findings found so far are shown above, the remaining checks didn't run.</p>{{else}}<p class="emptyRow card">Stopped before any host was discovered, so there's nothing to show. <a href="/scans/new">Start a new scan</a></p>{{end}}
       {{end}}
     </div>
     <aside class="card detailsCard">

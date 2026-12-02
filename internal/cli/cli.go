@@ -77,9 +77,10 @@ const usage = `Nuqs is a non-overengineered vulnerability assessment tool.
 
 Usage:
   nuqs scan [flags] <target>...        scan targets (IP, CIDR, range like 10.0.0.1-20, or hostname)
-  nuqs history [-n 20]                 list saved scans, newest first
+  nuqs history [-n 20] [--json]        list saved scans, newest first
   nuqs show [--json] <id>              print a saved scan again
   nuqs show --finding <id> [scan-id]   timeline of one finding across scans
+  nuqs delete <id>                     delete a saved scan and its findings
   nuqs diff [--json] <old> [new]       what changed between two saved scans
   nuqs update [--status]               download known CVEs (NVD, CISA KEV, EPSS) and check old scans again
   nuqs rematch                         check the newest saved scans against the CVE data again, no scanning
@@ -105,6 +106,8 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		return a.history(args[1:])
 	case "show":
 		return a.show(args[1:])
+	case "delete":
+		return a.delete(args[1:])
 	case "diff":
 		return a.diff(args[1:])
 	case "update":
@@ -361,6 +364,7 @@ func (a *App) history(args []string) int {
 	fs := flag.NewFlagSet("history", flag.ContinueOnError)
 	fs.SetOutput(a.Stderr)
 	limit := fs.Int("n", 20, "how many scans to list, 0 for all")
+	jsonOutput := fs.Bool("json", false, "print the history as JSON")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return ExitOK
@@ -368,7 +372,7 @@ func (a *App) history(args []string) int {
 		return ExitUsage
 	}
 	if fs.NArg() > 0 || *limit < 0 {
-		fmt.Fprintln(a.Stderr, "Usage: nuqs history [-n 20]")
+		fmt.Fprintln(a.Stderr, "Usage: nuqs history [-n 20] [--json]")
 		return ExitUsage
 	}
 	st, err := store.Open(a.dataDir())
@@ -383,7 +387,30 @@ func (a *App) history(args []string) int {
 		return ExitError
 	}
 	if len(runs) == 0 {
+		if *jsonOutput {
+			_, _ = fmt.Fprintln(a.Stdout, "[]")
+			return ExitOK
+		}
 		fmt.Fprintln(a.Stdout, "No saved scans yet. Run one with: nuqs scan <target>")
+		return ExitOK
+	}
+	if *jsonOutput {
+		items := make([]map[string]any, 0, len(runs))
+		for _, r := range runs {
+			counts := map[string]int{}
+			for severity, count := range r.Findings {
+				if count > 0 {
+					counts[model.Severity(severity).String()] = count
+				}
+			}
+			items = append(items, map[string]any{
+				"id": r.ID, "started": r.Started, "status": r.Status,
+				"hosts": r.Hosts, "counts": counts, "name": r.Name,
+			})
+		}
+		if err := json.NewEncoder(a.Stdout).Encode(items); err != nil {
+			return ExitError
+		}
 		return ExitOK
 	}
 	tw := tabwriter.NewWriter(a.Stdout, 0, 0, 2, ' ', 0)
@@ -396,6 +423,46 @@ func (a *App) history(args []string) int {
 	if err := tw.Flush(); err != nil {
 		return ExitError
 	}
+	return ExitOK
+}
+
+// delete removes a saved scan along with its hosts, findings and check errors.
+func (a *App) delete(args []string) int {
+	fs := flag.NewFlagSet("delete", flag.ContinueOnError)
+	fs.SetOutput(a.Stderr)
+	fs.Usage = func() {
+		fmt.Fprintln(a.Stderr, "Usage: nuqs delete <id>, the IDs are in nuqs history")
+	}
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return ExitOK
+		}
+		return ExitUsage
+	}
+	if fs.NArg() != 1 {
+		fs.Usage()
+		return ExitUsage
+	}
+	id, err := strconv.ParseInt(fs.Arg(0), 10, 64)
+	if err != nil || id < 1 {
+		fs.Usage()
+		return ExitUsage
+	}
+	st, err := store.Open(a.dataDir())
+	if err != nil {
+		fmt.Fprintln(a.Stderr, "error:", err)
+		return ExitError
+	}
+	defer func() { _ = st.Close() }()
+	if err := st.Delete(id); err != nil {
+		if errors.Is(err, store.ErrRunning) {
+			fmt.Fprintf(a.Stderr, "error: %v, stop it first\n", err)
+			return ExitError
+		}
+		fmt.Fprintln(a.Stderr, "error:", err)
+		return ExitError
+	}
+	fmt.Fprintf(a.Stdout, "Deleted scan %d.\n", id)
 	return ExitOK
 }
 
@@ -897,10 +964,14 @@ func (a *App) progress(ev engine.Event) {
 	switch ev.Kind {
 	case engine.DiscoveryStarted:
 		fmt.Fprintln(a.Stderr, "Finding hosts and open ports with Nmap...")
+	case engine.HostFound:
+		fmt.Fprintf(a.Stderr, "Found %s with %d open %s.\n", ev.Discovered.Address, len(ev.Discovered.Services), plural(len(ev.Discovered.Services), "service", "services"))
 	case engine.DiscoveryDone:
 		fmt.Fprintf(a.Stderr, "Found %d %s.\n", ev.Count, plural(ev.Count, "host", "hosts"))
 	case engine.ChecksStarted:
-		fmt.Fprintf(a.Stderr, "Running %d %s...\n", ev.Count, plural(ev.Count, "check", "checks"))
+		if ev.Count > 0 {
+			fmt.Fprintf(a.Stderr, "Running %d %s...\n", ev.Count, plural(ev.Count, "check", "checks"))
+		}
 	case engine.ScanDone:
 		fmt.Fprintf(a.Stderr, "Done at %s.\n\n", time.Now().Format("15:04:05"))
 	}

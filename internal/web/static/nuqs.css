@@ -147,6 +147,10 @@ table.list {width:100%;border-collapse:collapse}
 .progressCard {grid-template-columns:auto 1fr;align-items:center;gap:16px}
 .phase {font-weight:600}
 .progressNumbers {color:var(--sub);font-size:13px}
+.liveActivity {margin:8px 0 0;font-size:13px;font-weight:600}
+.liveStats {margin:4px 0 0;color:var(--sub);font-size:12px}
+.liveHosts {display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.liveHost {padding:4px 8px;border:1px solid var(--rule);border-radius:6px;font-size:12px;color:var(--sub)}
 .progressBar {height:6px;border-radius:3px;background:var(--rule);overflow:hidden;margin:8px 0 6px}
 .progressBar i {display:block;height:100%;background:var(--accent);transition:width .8s ease-out}
 .spinner {width:22px;height:22px;border-radius:50%;border:2.5px solid var(--rule);border-top-color:var(--accent);animation:spin .8s linear infinite}
@@ -244,6 +248,7 @@ input[aria-invalid=true] {border-color:var(--critical)}
 
 dialog {border:0;border-radius:14px;padding:22px;background:var(--panel);color:var(--text);box-shadow:0 20px 60px #00000059;width:min(380px,90vw)}
 dialog::backdrop {background:#00000066}
+dialog .formError {margin-top:10px}
 .dialogActions {display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
 .accountMeta {display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
 .rolePill {font:600 11px/1.6 var(--mono);padding:1px 8px;border-radius:999px;border:1px solid var(--line);color:var(--sub);text-transform:lowercase}

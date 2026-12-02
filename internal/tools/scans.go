@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/nuqs-org/nuqs/internal/diff"
 	"github.com/nuqs-org/nuqs/internal/engine"
+	"github.com/nuqs-org/nuqs/internal/model"
 	"github.com/nuqs-org/nuqs/internal/progress"
 	"github.com/nuqs-org/nuqs/internal/store"
 )
@@ -37,6 +39,9 @@ var ErrBusy = errors.New("a scan is already running, wait for it or stop it firs
 
 // ErrNotFound is returned for a scan ID we don't have.
 var ErrNotFound = errors.New("no scan with that ID")
+
+// ErrRunning is returned when trying to delete a scan that is still running.
+var ErrRunning = errors.New("can't delete a scan that is still running, stop it first")
 
 // NewScan is what the user filled in on the new scan page.
 type NewScan struct {
@@ -120,6 +125,14 @@ type entry struct {
 // time left counts down between updates. Callers hold m.mu.
 func (e *entry) snapshot() Scan {
 	s := e.scan
+	if e.scan.Report != nil && e.scan.Status == ScanRunning {
+		report := *e.scan.Report
+		report.Targets = slices.Clone(e.scan.Report.Targets)
+		report.Hosts = slices.Clone(e.scan.Report.Hosts)
+		report.Findings = slices.Clone(e.scan.Report.Findings)
+		report.Errors = slices.Clone(e.scan.Report.Errors)
+		s.Report = &report
+	}
 	if s.Status == ScanRunning {
 		now := time.Now()
 		s.Percent = e.tracker.Percent()
@@ -224,15 +237,31 @@ func (m *Scans) run(ctx context.Context, e *entry, valid ValidatedScan) {
 		m.update(e, func(s *Scan) {
 			e.tracker.Add(ev, time.Now())
 			switch ev.Kind {
+			case engine.HostFound:
+				if s.Report == nil {
+					s.Report = &engine.Report{Targets: s.Targets, Started: s.Started, Hosts: []model.Host{}, Findings: []model.Finding{}, Errors: []engine.CheckError{}}
+				}
+				s.Report.Hosts = append(s.Report.Hosts, ev.Discovered)
+				s.HostsFound = len(s.Report.Hosts)
 			case engine.DiscoveryDone:
 				s.HostsFound = ev.Count
 			case engine.ChecksStarted:
 				s.ChecksTotal = ev.Count
 			case engine.CheckDone:
 				s.ChecksDone++
+				if ev.Finding != nil {
+					if s.Report == nil {
+						s.Report = &engine.Report{Targets: s.Targets, Started: s.Started, Hosts: []model.Host{}, Findings: []model.Finding{}, Errors: []engine.CheckError{}}
+					}
+					s.Report.Findings = append(s.Report.Findings, *ev.Finding)
+				}
 			}
 		})
 	})
+	if ctx.Err() != nil && (rep == nil || len(rep.Hosts) == 0) {
+		// A stop before discovery produced no useful partial report.
+		rep = nil
+	}
 	// Work out how it ended once, save that, then show it. Saving first
 	// means anyone who sees the scan finish can also find it in the store,
 	// and the store and the page can't disagree. No events come after
@@ -310,6 +339,9 @@ func (m *Scans) sync() error {
 			continue
 		}
 		r, err := m.Store.Run(sum.ID)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
 		if err != nil {
 			return err
 		}
@@ -387,6 +419,7 @@ func (m *Scans) List() []Scan {
 
 // Get returns one scan.
 func (m *Scans) Get(id string) (Scan, bool) {
+	_ = m.sync()
 	s, _, ok := m.Watch(id)
 	return s, ok
 }
@@ -443,6 +476,54 @@ func (m *Scans) StopAll() {
 	defer m.mu.Unlock()
 	for _, e := range m.list {
 		e.cancel()
+	}
+}
+
+// Delete removes a finished, stopped or failed scan from the store and memory.
+// Running scans cannot be deleted until they stop or finish.
+func (m *Scans) Delete(id string) error {
+	if m.Store == nil {
+		return ErrNotFound
+	}
+	m.mu.Lock()
+	for _, e := range m.list {
+		if e.scan.ID == id {
+			if e.scan.Status == ScanRunning {
+				m.mu.Unlock()
+				return ErrRunning
+			}
+			break
+		}
+	}
+	m.mu.Unlock()
+
+	n, err := strconv.ParseInt(id, 10, 64)
+	if err != nil || n < 1 {
+		return ErrNotFound
+	}
+	if err := m.Store.Delete(n); err != nil {
+		switch {
+		case errors.Is(err, store.ErrRunning):
+			return ErrRunning
+		case errors.Is(err, store.ErrNotFound):
+			m.drop(id)
+			return ErrNotFound
+		default:
+			return fmt.Errorf("delete scan %s: %w", id, err)
+		}
+	}
+	m.drop(id)
+	return nil
+}
+
+func (m *Scans) drop(id string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i, e := range m.list {
+		if e.scan.ID == id && e.scan.Status != ScanRunning {
+			m.list = append(m.list[:i], m.list[i+1:]...)
+			return
+		}
 	}
 }
 

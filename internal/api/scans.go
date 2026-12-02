@@ -1,4 +1,4 @@
-// The /api/scans endpoints: start a scan in the background, list scans, follow one live, stop it and compare it with an older one, plus retro-scan.
+// The /api/scans endpoints: start a scan in the background, list scans, follow one live, stop it, delete it and compare it with an older one, plus retro-scan.
 
 package api
 
@@ -12,9 +12,11 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/nuqs-org/nuqs/internal/auth"
+	"github.com/nuqs-org/nuqs/internal/model"
 	"github.com/nuqs-org/nuqs/internal/output"
 	"github.com/nuqs-org/nuqs/internal/tools"
 )
@@ -32,6 +34,10 @@ type Progress struct {
 	Percent     float64          `json:"percent"`             // the whole scan, 0 to 100, never goes down
 	Remaining   string           `json:"remaining,omitempty"` // like "about 40s left"
 	HostsFound  int              `json:"hosts_found"`
+	Hosts       []model.Host     `json:"hosts,omitempty"`       // hosts discovered so far
+	Findings    int              `json:"findings"`              // findings recorded so far
+	LatestHost  string           `json:"latest_host,omitempty"` // most recently discovered host
+	LatestOpen  int              `json:"latest_open"`           // open services on LatestHost
 	ChecksDone  int              `json:"checks_done"`
 	ChecksTotal int              `json:"checks_total"`
 	Seconds     float64          `json:"seconds"` // how long it has run
@@ -45,6 +51,7 @@ func (h *Handler) registerScans(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/scans", h.listScans)
 	mux.HandleFunc("POST /api/scans", h.startScan)
 	mux.HandleFunc("GET /api/scans/{id}", h.getScan)
+	mux.HandleFunc("DELETE /api/scans/{id}", h.deleteScan)
 	mux.HandleFunc("GET /api/scans/{id}/report", h.downloadReport)
 	mux.HandleFunc("GET /api/scans/{id}/report/{format}", h.downloadReport)
 	mux.HandleFunc("GET /api/scans/{id}/events", h.scanEvents)
@@ -245,6 +252,43 @@ func (h *Handler) stopScan(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (h *Handler) deleteScan(w http.ResponseWriter, r *http.Request) {
+	if !h.sameOrigin(r) {
+		http.Error(w, "Open the scan page on this server.", http.StatusForbidden)
+		return
+	}
+	id := r.PathValue("id")
+	if h.Auth != nil {
+		p, ok := auth.PrincipalFromContext(r.Context())
+		if !ok {
+			http.Error(w, auth.ErrUnauthorized.Error(), http.StatusUnauthorized)
+			return
+		}
+		if !p.IsAdmin() {
+			s, ok := h.Scans.Get(id)
+			if !ok {
+				http.Error(w, "No scan with that ID.", http.StatusNotFound)
+				return
+			}
+			if s.StartedBy == "" || !strings.EqualFold(s.StartedBy, p.Username) {
+				http.Error(w, auth.ErrForbidden.Error(), http.StatusForbidden)
+				return
+			}
+		}
+	}
+	err := h.Scans.Delete(id)
+	switch {
+	case errors.Is(err, tools.ErrNotFound):
+		http.Error(w, "No scan with that ID.", http.StatusNotFound)
+	case errors.Is(err, tools.ErrRunning):
+		http.Error(w, "Can't delete a scan while it's running. Stop it first.", http.StatusConflict)
+	case err != nil:
+		http.Error(w, "Could not delete this scan.", http.StatusInternalServerError)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
 // scanEvents streams the scan's progress with Server-Sent Events, one
 // message per change, and ends after the scan finishes.
 func (h *Handler) scanEvents(w http.ResponseWriter, r *http.Request) {
@@ -268,17 +312,25 @@ func (h *Handler) scanEvents(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return
 		}
-		data, _ := json.Marshal(Progress{
+		progress := Progress{
 			Status:      s.Status,
 			Phase:       s.Phase,
 			Percent:     s.Percent,
 			Remaining:   s.Remaining,
 			HostsFound:  s.HostsFound,
+			Hosts:       reportHosts(s),
+			Findings:    reportFindingCount(s),
 			ChecksDone:  s.ChecksDone,
 			ChecksTotal: s.ChecksTotal,
 			Seconds:     s.Elapsed().Seconds(),
 			Error:       s.Error,
-		})
+		}
+		if len(progress.Hosts) > 0 {
+			last := progress.Hosts[len(progress.Hosts)-1]
+			progress.LatestHost = last.Address
+			progress.LatestOpen = len(last.Services)
+		}
+		data, _ := json.Marshal(progress)
 		if _, err := fmt.Fprintf(w, "data: %s\n\n", data); err != nil {
 			return
 		}
@@ -296,6 +348,20 @@ func (h *Handler) scanEvents(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+}
+
+func reportHosts(s tools.Scan) []model.Host {
+	if s.Report == nil {
+		return nil
+	}
+	return s.Report.Hosts
+}
+
+func reportFindingCount(s tools.Scan) int {
+	if s.Report == nil {
+		return 0
+	}
+	return len(s.Report.Findings)
 }
 
 // LocalOnly refuses requests whose Host isn't this server, like
