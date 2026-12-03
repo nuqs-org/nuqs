@@ -380,7 +380,7 @@ func TestByFix(t *testing.T) {
 	h := newTestWeb(t, &fakeRunner{xml: scanXML})
 	scan := startAndWait(t, h, "Lab box")
 	_, body := get(t, h, "/scans/"+scan.ID+"?tab=fixes")
-	mustContain(t, "fixes tab", body, `aria-current="page">By Fix`, "Highest severity", `By Fix <span class="count">1</span>`, `<table class="list fixList">`, `<details class="fixDetails">`, `data-fix="`, "Unencrypted Telnet", `href="/scans/`+scan.ID+`/vulns/telnet-open?from=fixes"`)
+	mustContain(t, "fixes tab", body, `aria-current="page">By Fix`, `By Fix <span class="count">1</span>`, `class="card fixCard" open`, "How to fix", `data-fix="`, "Unencrypted Telnet", `href="/scans/`+scan.ID+`/vulns/telnet-open?from=fixes"`)
 	_, body = get(t, h, "/scans/"+scan.ID+"/vulns/telnet-open?from=fixes")
 	mustContain(t, "finding breadcrumb", body, `href="/scans/`+scan.ID+`?tab=fixes"`)
 }

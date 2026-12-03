@@ -65,30 +65,32 @@
         </table>{{else}}<p class="emptyRow">No hosts answered. If they block ping, turn on "Scan hosts even if they don't answer ping" under Discovery.</p>{{end}}
       </div>
       {{else if eq .Tab "fixes"}}
-      <div class="tableCard">
-        {{if .Fixes}}<table class="list fixList">
-          <thead><tr><th>Highest severity</th><th class="wide">Fix</th><th>Findings</th><th>Hosts</th></tr></thead>
-          <tbody>{{$id := .ID}}{{range .Fixes}}<tr>
-            <td><span class="badge {{badgeClass .Severity}}">{{.Severity}}</span></td>
-            <td>
-              <details class="fixDetails">
-                <summary><strong>{{.Title}}</strong>{{if .KEV}} <span class="badge critical" title="Fixes a CVE attackers are using right now">known exploited</span>{{end}}</summary>
-                {{$sharedFix := .SharedFix}}{{if $sharedFix}}<div>
-                  <p>{{$sharedFix}}</p><button type="button" class="copy" data-fix="{{$sharedFix}}">Copy fix</button>
-                  <p><strong>Check-specific guidance</strong></p>
-                </div>{{end}}
-                {{range .Instructions}}<div>
-                  <a href="/scans/{{$id}}/vulns/{{.CheckID}}?from=fixes">{{.Title}}</a>
-                  {{if .Text}}<p>{{.Text}}</p><button type="button" class="copy" data-fix="{{.Text}}"{{if $sharedFix}} data-copy-label="Copy check guidance"{{end}}>{{if $sharedFix}}Copy check guidance{{else}}Copy fix{{end}}</button>
-                  {{else}}<p>No fix guidance available.</p>{{end}}
-                </div>{{end}}
-              </details>
-            </td>
-            <td>{{.Findings}}</td>
-            <td>{{.Hosts}}</td>
-          </tr>{{end}}</tbody>
-        </table>{{else}}<p class="emptyRow">No findings to group by fix.</p>{{end}}
-      </div>
+      {{if .Fixes}}<p class="tabNote">Each fix below gets rid of every finding listed under it. Most urgent first.</p>
+      <div class="fixCards">{{$id := .ID}}{{range $i, $f := .Fixes}}
+        <details class="card fixCard"{{if eq $i 0}} open{{end}}>
+          <summary>
+            <span class="badge {{badgeClass .Severity}}">{{.Severity}}</span>
+            <span class="fixTitle"><strong>{{.Title}}</strong>{{if .KEV}} <span class="badge critical" title="Fixes a CVE attackers are using right now">known exploited</span>{{end}}</span>
+            <span class="fixMeta">{{.Findings}} {{if eq .Findings 1}}finding{{else}}findings{{end}} · {{.Hosts}} {{if eq .Hosts 1}}host{{else}}hosts{{end}}</span>
+          </summary>
+          <div class="fixBody">
+            <h3>How to fix</h3>
+            {{range .Steps}}<div class="fixStep">
+              {{if .For}}<p class="fixFor">For {{.For}}</p>{{end}}
+              <p>{{.Text}}</p>
+              {{if .Command}}<div class="command"><code>{{.Command}}</code><button type="button" class="copy" data-fix="{{.Command}}" data-copy-label="Copy">Copy</button></div>
+              {{else}}<button type="button" class="copy" data-fix="{{.Text}}">Copy fix</button>{{end}}
+            </div>{{else}}<p class="subtle">No fix guidance available.</p>{{end}}
+            <h3>Fixes {{len .Items}} {{if eq (len .Items) 1}}vulnerability{{else}}vulnerabilities{{end}}</h3>
+            <ul class="fixItems">{{range .Items}}<li>
+              <span class="badge {{badgeClass .Severity}}">{{.Severity}}</span>
+              <span class="fixItem"><a href="/scans/{{$id}}/vulns/{{.CheckID}}?from=fixes">{{.Title}}</a>{{if .KEV}} <span class="badge critical">known exploited</span>{{end}}</span>
+              {{if not $f.SameHosts}}<span class="fixHosts mono">{{join .Hosts ", "}}</span>{{end}}
+            </li>{{end}}</ul>
+            {{if .SameHosts}}<p class="fixOn">On <span class="mono">{{join .HostList ", "}}</span></p>{{end}}
+          </div>
+        </details>{{end}}
+      </div>{{else}}<div class="tableCard"><p class="emptyRow">No findings to group by fix.</p></div>{{end}}
       {{else}}
       <form class="findingFilters" method="get" action="/scans/{{.ID}}" aria-label="Filter vulnerabilities">
         <input type="hidden" name="tab" value="vulns">

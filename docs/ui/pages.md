@@ -48,7 +48,7 @@ Two steps, the usual scanner flow:
 
 The main screen. Three tabs:
 
-- **By fix** (default): one row per fix, like "Update OpenSSH to 9.8, fixes 6 findings on 3 hosts", sorted by risk
+- **By fix:** one card per fix, like "Upgrade the glibc package, 8 findings, 1 host", most urgent first. Open it for the command to run (shown once, with a Copy button) and the list of vulnerabilities it gets rid of
 - **By host:** each host, its open ports and its findings
 - **All findings:** a plain table you can sort and filter by severity, host, check and confidence
 
