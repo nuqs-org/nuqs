@@ -11,7 +11,7 @@ import (
 )
 
 func TestFixCards(t *testing.T) {
-	fix := "Upgrade glibc to 2.36-9 or later: sudo apt install --only-upgrade libc6"
+	fix := "Upgrade glibc to 2.36-9 or later."
 	f := func(id, host string, sev model.Severity, kev bool) model.Finding {
 		return model.Finding{CheckID: id, Title: id + " in glibc", Host: host, Severity: sev, KEV: kev, Remediation: "Upgrade the glibc package", Fix: fix}
 	}

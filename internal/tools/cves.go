@@ -20,6 +20,7 @@ import (
 	"github.com/nuqs-org/nuqs/internal/engine"
 	"github.com/nuqs-org/nuqs/internal/model"
 	"github.com/nuqs-org/nuqs/internal/store"
+	"github.com/nuqs-org/nuqs/internal/version"
 )
 
 // cveDataCheck is the check ID used when the CVE data can't be read.
@@ -420,15 +421,27 @@ func (s *Service) packageFindings(db *advisory.DB, hosts []model.Host) ([]model.
 			errs = append(errs, engine.CheckError{CheckID: cveDataCheck, Host: h.Address, Error: msg})
 			continue
 		}
-		for _, hit := range d.MatchPackages(h.OS, h.Packages) {
-			out = append(out, packageFinding(db, h, feed, hit))
+		hits := d.MatchPackages(h.OS, h.Packages)
+		// One upgrade to the newest fixed version fixes every CVE in a
+		// package, so each of its findings says that same version. Then the
+		// fix reads the same everywhere and By fix shows it once.
+		newest := map[string]string{}
+		scheme := advisory.DistroScheme(h.OS.ID)
+		for _, hit := range hits {
+			if v, ok := newest[hit.Package]; !ok || newer(scheme, hit.Fixed, v) {
+				newest[hit.Package] = hit.Fixed
+			}
+		}
+		for _, hit := range hits {
+			out = append(out, packageFinding(db, h, feed, hit, newest[hit.Package]))
 		}
 	}
 	return out, errs
 }
 
 // packageFinding turns one distro advisory match into a finding.
-func packageFinding(db *advisory.DB, h model.Host, feed advisory.Feed, hit advisory.PackageHit) model.Finding {
+// upgradeTo is the version that fixes every CVE found in the package.
+func packageFinding(db *advisory.DB, h model.Host, feed advisory.Feed, hit advisory.PackageHit, upgradeTo string) model.Finding {
 	id, n := hit.Advisory, hit.Note
 	if len(n.CVEs) == 1 {
 		id = n.CVEs[0]
@@ -468,21 +481,15 @@ func packageFinding(db *advisory.DB, h model.Host, feed advisory.Feed, hit advis
 	if n.Summary != "" {
 		f.Evidence += " " + n.Summary
 	}
-	f.Fix = fmt.Sprintf("Upgrade %s to %s or later: %s", hit.Package, hit.Fixed, upgradeCommand(h.OS.ID, names))
+	f.Fix = fmt.Sprintf("Upgrade %s to %s or later.", hit.Package, upgradeTo)
 	return f
 }
 
-// upgradeCommand is the command that installs the fix on a distro.
-func upgradeCommand(osID string, names []string) string {
-	list := strings.Join(shortList(names, 6), " ")
-	switch osID {
-	case "alpine":
-		return "apk upgrade " + list
-	case "rocky", "almalinux":
-		return "dnf upgrade " + list
-	default:
-		return "apt update && apt install --only-upgrade " + list
-	}
+// newer reports whether version a is newer than b. Versions that can't be
+// compared count as not newer, so the first one found stays.
+func newer(s version.Scheme, a, b string) bool {
+	c, err := s.Compare(a, b)
+	return err == nil && c > 0
 }
 
 // shortList keeps the first n names and says how many more there are.

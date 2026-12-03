@@ -301,6 +301,9 @@ func Ecosystems(os *model.OS) []string {
 	return nil
 }
 
+// DistroScheme is how versions compare on a distro, RPM style or Debian style.
+func DistroScheme(osID string) version.Scheme { return distroScheme(osID) }
+
 // distroScheme picks how a distro compares versions.
 func distroScheme(osID string) version.Scheme {
 	if osID == "rocky" || osID == "almalinux" {

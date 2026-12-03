@@ -156,7 +156,7 @@ DNS, SNMP, NTP and others run on UDP. Turn on UDP under Discovery (`--udp`) to a
 
 ### Logged in scans
 
-From the outside Nuqs only sees version numbers, and distros patch without changing them. With a username and password it logs in to each host over SSH and reads the installed packages, then matches them against the distro's own advisories. Those findings are **confirmed**, and the fix says which package to upgrade and the command for it.
+From the outside Nuqs only sees version numbers, and distros patch without changing them. With a username and password it logs in to each host over SSH and reads the installed packages, then matches them against the distro's own advisories. Those findings are **confirmed**, and the fix says which package to upgrade and to which version. Every CVE in a package gets the newest of their fixed versions, since that one upgrade fixes them all, so By fix shows it once.
 
 ```bash
 ./nuqs update --use nvd,kev,epss,osv-debian

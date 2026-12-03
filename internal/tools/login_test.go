@@ -15,6 +15,7 @@ import (
 	"github.com/nuqs-org/nuqs/internal/model"
 	"github.com/nuqs-org/nuqs/internal/sshprobe"
 	"github.com/nuqs-org/nuqs/internal/store"
+	"github.com/nuqs-org/nuqs/internal/version"
 )
 
 // saveDebian puts a small Debian feed in dir: one openssl CVE and one
@@ -86,7 +87,7 @@ func TestLoggedInScan(t *testing.T) {
 	if ssl == nil || ssl.Title != "CVE-2023-5678 in openssl" || ssl.Port != 0 || ssl.Confidence != model.Confirmed || ssl.Severity != model.Medium ||
 		ssl.Remediation != "Upgrade the openssl package" ||
 		!strings.Contains(ssl.Evidence, "found openssl 3.0.9-1 (installed as libssl3, openssl) on Debian GNU/Linux 12 (bookworm). Debian says DEBIAN-CVE-2023-5678 is fixed in 3.0.11-1~deb12u1. Slow DH checks.") ||
-		!strings.Contains(ssl.Fix, "apt install --only-upgrade libssl3 openssl") {
+		ssl.Fix != "Upgrade openssl to 3.0.11-1~deb12u1 or later." {
 		t.Fatalf("openssl finding = %+v", ssl)
 	}
 	// Debian gave no rating, so NVD's is used, and KEV and EPSS come along.
@@ -135,8 +136,8 @@ func TestLoginErrors(t *testing.T) {
 			t.Errorf("ValidateScan(%+v) = %v, want %q", req, err, want)
 		}
 	}
-	if upgradeCommand("alpine", []string{"musl"}) != "apk upgrade musl" || upgradeCommand("rocky", []string{"a"}) != "dnf upgrade a" {
-		t.Error("upgradeCommand")
+	if !newer(version.Debian, "3.7.9-2+deb12u10", "3.7.9-2+deb12u7") || newer(version.Debian, "3.7.9-2+deb12u7", "3.7.9-2+deb12u10") || !newer(version.Debian, "1:2.0", "3.0") {
+		t.Error("newer")
 	}
 	if got := shortList([]string{"a", "b", "c"}, 2); strings.Join(got, ",") != "a,b,and 1 more" {
 		t.Errorf("shortList = %v", got)
@@ -238,5 +239,49 @@ func TestLoginTriesEverySSHPort(t *testing.T) {
 	}
 	if n != 3 || len(tried) != 3 {
 		t.Errorf("%d login errors after trying %q", n, tried)
+	}
+}
+
+// Every CVE in a package is fixed by upgrading to the newest of their fixed
+// versions, so all of them say that version and By fix shows it once.
+func TestPackageFixSaysNewestVersion(t *testing.T) {
+	dir := t.TempDir()
+	svc := newTestService(&fakeRunner{xml: []byte(sshXML)})
+	svc.DataDir = dir
+	svc.Collect = func(context.Context, string, hostinfo.Creds) (*hostinfo.Info, error) { return debianHost, nil }
+	d := &advisory.Distro{Feed: "osv-debian", Updated: time.Now(),
+		Fixes: map[string]map[string][]advisory.Fix{"Debian:12": {"openssl": {
+			{ID: "DEBIAN-CVE-2023-5678", Fixed: "3.0.11-1~deb12u1"},
+			{ID: "DEBIAN-CVE-2024-0727", Fixed: "3.0.13-1~deb12u1"},
+			{ID: "DEBIAN-CVE-2023-6129", Fixed: "3.0.11-1~deb12u2"},
+		}}},
+		Notes: map[string]advisory.Note{
+			"DEBIAN-CVE-2023-5678": {Severity: model.Medium, Rated: true, CVEs: []string{"CVE-2023-5678"}},
+			"DEBIAN-CVE-2024-0727": {Severity: model.Low, Rated: true, CVEs: []string{"CVE-2024-0727"}},
+			"DEBIAN-CVE-2023-6129": {Severity: model.Medium, Rated: true, CVEs: []string{"CVE-2023-6129"}},
+		}}
+	if err := d.Save(dir); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := svc.RunScan(context.Background(), ScanRequest{Target: "127.0.0.1", SSHUser: "a", SSHPassword: "b"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, f := range rep.Findings {
+		if f.Remediation != "Upgrade the openssl package" {
+			continue
+		}
+		n++
+		if f.Fix != "Upgrade openssl to 3.0.13-1~deb12u1 or later." {
+			t.Errorf("%s fix = %q", f.CheckID, f.Fix)
+		}
+	}
+	if n != 3 {
+		t.Errorf("%d openssl findings, want 3", n)
+	}
+	// Each one's evidence still says the version that fixes it on its own.
+	if ev := findingFor(rep.Findings, "CVE-2023-5678").Evidence; !strings.Contains(ev, "fixed in 3.0.11-1~deb12u1") {
+		t.Errorf("evidence %q", ev)
 	}
 }
