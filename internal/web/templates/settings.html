@@ -11,6 +11,7 @@
     <nav class="sections" aria-label="Settings">
       <a href="#basic" data-section="basic">Basic</a>
       <a href="#discovery" data-section="discovery">Discovery</a>
+      <a href="#credentials" data-section="credentials">Credentials</a>
       <a href="#advanced" data-section="advanced">Advanced</a>
     </nav>
     <div class="sectionPanes">
@@ -57,6 +58,18 @@
           <input type="checkbox" id="lightVersion"{{if .LightVersion}} checked{{end}}>
           <span><strong>Faster service detection</strong><small>Tries fewer ways to name each service, so some versions may be missed.</small></span>
         </label>
+      </fieldset>
+      <fieldset class="pane" id="credentials">
+        <legend>Credentials</legend>
+        <p class="paneNote">Optional. With a username and password Nuqs logs in to each host over SSH and reads its installed packages, so it finds what Nmap can't see from outside. It only reads, and doesn't need root.</p>
+        <label class="field">SSH username
+          <input id="sshUser" maxlength="100" placeholder="Like admin" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="field">SSH password
+          <input id="sshPassword" type="password" autocomplete="new-password">
+          <small>Only used for this scan and never saved, so enter it again next time. Nuqs remembers each host's SSH key and won't send the password if it changes.</small>
+        </label>
+        <p class="small">Matching packages needs the data for that OS, like Debian packages. Pick it in <a href="/data">Vulnerability data</a>.</p>
       </fieldset>
       <fieldset class="pane" id="advanced">
         <legend>Advanced</legend>

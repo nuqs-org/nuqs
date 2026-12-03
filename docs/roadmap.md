@@ -153,7 +153,7 @@ The docs site exports to one PDF for submission.
 - [x] Inventory from Nmap's CPEs and versions, saved with each scan
 - [ ] **Product mapping table** (YAML) from Nmap names to the names used in vulnerability data
 - [x] `nuqs update` downloads and stores: every CVE from **NVD** for the products we know and have seen, **CISA KEV** and **EPSS**
-- [ ] **OSV** for distro packages (Debian, Ubuntu, Alpine, Red Hat), needed for logged-in scans in W7
+- [x] **OSV** for distro packages (Debian, Ubuntu, Alpine, Rocky, Alma), needed for logged-in scans in W7
 - [x] Only download what changed, keep the last good copy if a download fails or is corrupt
 - [x] `nuqs update --status` shows how fresh each source is
 - [ ] Retention setting: keep the last N runs per target
@@ -197,8 +197,8 @@ The docs site exports to one PDF for submission.
 **Goal:** see installed packages, which is where most real findings come from.
 
 - [ ] **Credential check:** test SSH logins before scanning and say exactly what's wrong (wrong key, needs sudo, locked out, host unreachable)
-- [ ] With SSH, collect installed packages (dpkg, rpm, apk) and the OS version into the inventory
-- [ ] Advisory matching now covers installed packages, with distro backports handled
+- [x] With SSH, collect installed packages (dpkg, rpm, apk) and the OS version into the inventory
+- [x] Advisory matching now covers installed packages, with distro backports handled
 - [ ] Credentials stored encrypted, never in logs, reports or API responses
 - [ ] Credential setup in the UI with a "Test" button
 - [ ] 5 checks (logged in): `ssh-root-login-allowed`, `linux-unattended-upgrades-off`, `linux-world-writable-files`, `linux-firewall-off`, `sudo-nopasswd-all`

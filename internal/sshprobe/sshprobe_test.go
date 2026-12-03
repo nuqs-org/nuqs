@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/ecdh"
+	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha1"
 	"crypto/sha256"
@@ -33,6 +34,14 @@ type fakeSSH struct {
 	userBan  string // send a login banner first
 	garbage  string // send this instead of a version line
 
+	// For logins: the password to accept, whether to only offer
+	// keyboard-interactive, and what each command prints.
+	password string
+	kbdOnly  bool
+	outputs  map[string]string
+	key      ed25519.PrivateKey // made by start
+	badSig   bool               // sign with the wrong key
+
 	addr    string
 	gotUser chan string
 }
@@ -46,6 +55,7 @@ func (f *fakeSSH) start(t *testing.T) *fakeSSH {
 	t.Cleanup(func() { l.Close() })
 	f.addr = l.Addr().String()
 	f.gotUser = make(chan string, 10)
+	_, f.key, _ = ed25519.GenerateKey(rand.Reader)
 	if f.banner == "" {
 		f.banner = "SSH-2.0-FakeSSH_1.0"
 	}
@@ -134,7 +144,7 @@ func (f *fakeSSH) serve(nc net.Conn) {
 	str([]byte(f.banner))
 	str(ic)
 	str(is)
-	hostKey := newMsg(0).str("ssh-ed25519").blob(make([]byte, 32)).bytes()[1:]
+	hostKey := newMsg(0).str("ssh-ed25519").blob(f.key.Public().(ed25519.PublicKey)).bytes()[1:]
 	str(hostKey)
 
 	r := reader{b: init[1:]}
@@ -164,7 +174,12 @@ func (f *fakeSSH) serve(nc net.Conn) {
 	k := appendMpint(nil, secret)
 	h.Write(k)
 	hh := h.Sum(nil)
-	if c.writePacket(reply.blob([]byte("fake signature")).bytes()) != nil {
+	signer := f.key
+	if f.badSig {
+		_, signer, _ = ed25519.GenerateKey(rand.Reader)
+	}
+	sig := newMsg(0).str("ssh-ed25519").blob(ed25519.Sign(signer, hh)).bytes()[1:]
+	if c.writePacket(reply.blob(sig).bytes()) != nil {
 		return
 	}
 
@@ -186,21 +201,92 @@ func (f *fakeSSH) serve(nc net.Conn) {
 	}
 	c.writePacket(newMsg(msgIgnore).str("noise").bytes())
 	c.writePacket(newMsg(msgServiceAccept).str("ssh-userauth").bytes())
-	ar, err := c.readPacket()
-	if err != nil || ar[0] != msgUserauthRequest {
-		return
+	for {
+		ar, err := c.readPacket()
+		if err != nil || ar[0] != msgUserauthRequest {
+			return
+		}
+		rr := reader{b: ar[1:]}
+		user, service, method := rr.string(), rr.string(), rr.string()
+		f.gotUser <- user + "|" + service + "|" + method
+		if f.userBan != "" {
+			c.writePacket(newMsg(msgUserauthBanner).str(f.userBan).str("").bytes())
+		}
+		in := false
+		switch method {
+		case "none":
+			in = f.noAuth
+		case "password":
+			rr.bool()
+			in = !f.kbdOnly && f.password != "" && rr.string() == f.password
+		case "keyboard-interactive":
+			c.writePacket(newMsg(msgUserauthInfoRequest).str("").str("").str("").uint32(2).
+				str("Verification code: ").bool(true).str("Password: ").bool(false).bytes())
+			resp, err := c.readPacket()
+			if err != nil || resp[0] != msgUserauthInfoResponse {
+				return
+			}
+			r := reader{b: resp[1:]}
+			r.uint32()
+			code, pw := r.string(), r.string()
+			in = code == "" && f.password != "" && pw == f.password
+		}
+		if in {
+			c.writePacket([]byte{msgUserauthSuccess})
+			break
+		}
+		methods := f.methods
+		if method != "none" || methods == "" {
+			methods = "publickey,password"
+			if f.kbdOnly {
+				methods = "publickey,keyboard-interactive"
+			}
+		}
+		c.writePacket(newMsg(msgUserauthFailure).str(methods).bool(false).bytes())
 	}
-	rr := reader{b: ar[1:]}
-	f.gotUser <- rr.string() + "|" + rr.string() + "|" + rr.string()
-	if f.userBan != "" {
-		c.writePacket(newMsg(msgUserauthBanner).str(f.userBan).str("").bytes())
+	f.session(c)
+}
+
+// session answers commands after a login: one channel at a time, each runs
+// one command from f.outputs.
+func (f *fakeSSH) session(c *conn) {
+	c.writePacket(newMsg(msgGlobalRequest).str("hostkeys-00@openssh.com").bool(true).bytes())
+	for {
+		p, err := c.readPacket()
+		if err != nil {
+			return
+		}
+		r := reader{b: p[1:]}
+		switch p[0] {
+		case msgRequestFailure, msgChannelWindowAdjust, msgChannelClose:
+		case msgChannelOpen:
+			r.string()
+			theirs := r.uint32()
+			c.writePacket(newMsg(msgChannelOpenConfirm).uint32(theirs).uint32(theirs + 100).uint32(1 << 20).uint32(32 << 10).bytes())
+		case msgChannelRequest:
+			ch := r.uint32() - 100
+			r.string()
+			r.bool()
+			cmd := r.string()
+			out, ok := f.outputs[cmd]
+			if !ok {
+				c.writePacket(newMsg(msgChannelFailure).uint32(ch).bytes())
+				continue
+			}
+			c.writePacket(newMsg(msgChannelSuccess).uint32(ch).bytes())
+			c.writePacket(newMsg(msgChannelExtendedData).uint32(ch).uint32(1).str("some warning").bytes())
+			for len(out) > 0 {
+				n := min(len(out), 30000)
+				c.writePacket(newMsg(msgChannelData).uint32(ch).str(out[:n]).bytes())
+				out = out[n:]
+			}
+			c.writePacket(newMsg(msgChannelRequest).uint32(ch).str("exit-status").bool(false).uint32(0).bytes())
+			c.writePacket(newMsg(msgChannelEOF).uint32(ch).bytes())
+			c.writePacket(newMsg(msgChannelClose).uint32(ch).bytes())
+		default:
+			return
+		}
 	}
-	if f.noAuth {
-		c.writePacket([]byte{msgUserauthSuccess})
-	} else {
-		c.writePacket(newMsg(msgUserauthFailure).str(f.methods).bool(false).bytes())
-	}
-	io.Copy(io.Discard, c.r) // wait for the client to leave
 }
 
 // testDerive is written separately from deriveKey on purpose, straight from RFC 4253 7.2.

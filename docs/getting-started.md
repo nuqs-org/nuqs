@@ -96,22 +96,62 @@ Scans are saved in one file, `nuqs.db`, in `~/Library/Application Support/nuqs` 
 Every known CVE works like a check of its own. Download them once, and every scan after that matches each service's product and version against them:
 
 ```bash
-./nuqs update            # every CVE for the common network products and for everything your scans have seen
-./nuqs update --status   # how fresh the data is
+./nuqs update            # the picked feeds, by default every CVE for the common network products and everything your scans have seen
+./nuqs update --status   # every feed and how fresh it is
 ./nuqs rematch           # check the newest saved scans against the data again, no scanning
 ```
 
 `nuqs update` gets the CVEs from [NVD](https://nvd.nist.gov), the list of CVEs attackers are using right now from [CISA (KEV)](https://www.cisa.gov/known-exploited-vulnerabilities-catalog), and how likely each one is to be exploited from [EPSS](https://www.first.org/epss). After the first time it only downloads what changed, and if a source fails it keeps the old data for it. NVD limits how fast we can ask, so the first run takes a few minutes. A free [NVD API key](https://nvd.nist.gov/developers/request-an-api-key) in `NVD_API_KEY` makes it about 10 times faster.
 
-No internet? Save the files somewhere else and import them with `nuqs update --from <folder>`. The folder can have `nvd/*.json` (pages from NVD's CVE API), `kev.json` and `epss.json`, `epss.csv` or `epss.csv.gz`.
+No internet? Save the files somewhere else and import them with `nuqs update --from <folder>`. The folder can have `nvd/*.json` (pages from NVD's CVE API), `kev.json` and `epss.json`, `epss.csv` or `epss.csv.gz`, and OSV's `all.zip` per distro as `osv/Debian.zip`, `osv/Ubuntu.zip` and so on.
 
 A CVE finding uses the CVE ID as its check, like `CVE-2024-6387`. Known exploited ones come first, then by severity, then by EPSS. Upgrading a product fixes all its CVEs, so the By Fix view groups them under one "Upgrade OpenSSH".
 
-They're always **inferred**: we only saw a version number, and Linux distros often patch a bug without changing the version. Services Nmap only guessed from the port, or without a version, never get CVE findings.
+Network CVE findings are always **inferred**: we only saw a version number, and Linux distros often patch a bug without changing the version. Services Nmap only guessed from the port, or without a version, never get CVE findings.
 
 **Retro-scan:** when new CVE data comes in, `nuqs update` checks the newest saved scan of every set of targets again, without scanning. New CVEs are added to that scan with "Found by retro-scan on <date>" and show up as new in `nuqs diff`. The web server does the same with `POST /api/cves/rematch`, and `GET /api/status` says how many CVEs it knows and how fresh they are.
 
 To see a lot of CVEs at once, `lab/cve/docker-compose.yml` runs old Apache, nginx, Redis, MySQL and OpenSSH on 127.0.0.1 (the commands are at the top of the file).
+
+### Picking what to download
+
+`nuqs update` downloads the feeds you picked. By default that's CVEs for the network products, KEV and EPSS. Add or skip others:
+
+```bash
+./nuqs update --status                          # every feed, which ones are picked, how fresh
+./nuqs update --use nvd-full,kev,epss           # every CVE in NVD (about 300,000) instead of network products only
+./nuqs update --use nvd,kev,epss,osv-debian     # add Debian package advisories for logged in scans
+./nuqs update --skip epss                       # skip one this time only
+./nuqs update --remove osv-debian               # delete a feed's data
+```
+
+| Feed | What |
+|---|---|
+| `nvd` | About 7,000 CVEs for the products Nmap finds most, plus anything your scans saw |
+| `nvd-full` | Every CVE in NVD, so any product with a CPE can match. Slow the first time without `NVD_API_KEY` |
+| `kev`, `epss` | Known exploited and exploit chance, for every CVE above |
+| `osv-debian`, `osv-ubuntu`, `osv-alpine`, `osv-rocky`, `osv-alma` | Distro package advisories from [OSV](https://osv.dev), for logged in scans |
+
+In the web UI the same thing is on **Vulnerability data** in the sidebar: tick what you want, **Save and update now**, and each feed shows its progress. Every row has its own **Update** button, and distro feeds have **Remove**. With accounts, only admins can change it.
+
+### Logged in scans
+
+From the outside Nuqs only sees version numbers, and distros patch without changing them. With a username and password it logs in to each host over SSH and reads the installed packages, then matches them against the distro's own advisories. Those findings are **confirmed**, and the fix says which package to upgrade and the command for it.
+
+```bash
+./nuqs update --use nvd,kev,epss,osv-debian
+./nuqs scan --ssh-user admin 10.0.0.5          # asks for the password
+NUQS_SSH_PASSWORD=... ./nuqs scan --ssh-user admin 10.0.0.0/24
+```
+
+In the web UI it's the **Credentials** section of a new scan.
+
+- It only reads: one command lists the OS and packages (dpkg, rpm or apk), no root needed. Debian, Ubuntu, Alpine, Rocky Linux and AlmaLinux are supported.
+- The password is never saved, not in the database, the report or the logs. Enter it again for each scan.
+- Nuqs remembers each host's SSH key in `known_hosts` in the data folder. If a key changes it won't send the password and says so. Delete that host's line if you reinstalled it.
+- Hosts it couldn't log in to show an `ssh-login` error saying why, the rest of the scan still works. Packages are saved with the scan, so retro-scan matches them again when new advisories come in.
+
+To try it, the CVE lab has a Debian 12.0 with old packages on port 13023 (user `lab`, password `lab`), see the top of `lab/cve/docker-compose.yml`.
 
 In the web UI, CVE findings say **known exploited** when attackers are using them, the Vulnerabilities tab can show only known exploited ones, only CVEs or only checks (the Type filter), the Check library shows how fresh the CVE data is, with a **Check saved scans again** button for retro-scan, and the **CVE library** lists every downloaded CVE, searchable by ID, product or description, with severity, known exploited and sort filters.
 

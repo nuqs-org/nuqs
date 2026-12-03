@@ -148,6 +148,7 @@ func (m *Scans) Start(in NewScan) (Scan, error) {
 	if err != nil {
 		return Scan{}, err
 	}
+	in.Settings.SSHPassword = "" // valid.Login has it, the saved settings never do
 	switch in.Kind {
 	case "quick", "full", "custom":
 	default:

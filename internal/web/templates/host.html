@@ -4,13 +4,14 @@
   <div class="pageHead">
     <h1 class="mono">{{.Host.Address}}</h1>
     {{if .Host.Hostnames}}<p>{{join .Host.Hostnames ", "}}</p>{{end}}
+    {{with .Host.OS}}<p class="small subtle">Logged in: {{.Name}}, {{len $.Data.Host.Packages}} installed packages</p>{{end}}
     <p>{{template "counts" .Counts}}</p>
   </div>
   <h2 class="groupTitle">Findings</h2>
   {{if .Findings}}<div class="findingList">{{range .Findings}}
     <article class="card finding">
       <header><span class="badge {{badgeClass .Severity.String}}">{{.Severity}}</span><h3><a href="/scans/{{$.Data.ScanID}}/vulns/{{.CheckID}}">{{.Title}}</a></h3>{{if .KEV}}<span class="badge critical" title="On CISA's list of vulnerabilities attackers are using right now">known exploited</span>{{end}}</header>
-      <p class="mono small">port {{.Port}}/{{.Protocol}} · {{.CheckID}}{{if .Confidence}} · <span title="{{if eq .Confidence "confirmed"}}We saw this happen.{{else}}Worked out from the version number or the port, not seen directly.{{end}}">{{.Confidence}}</span>{{end}}</p>
+      <p class="mono small">{{if .Port}}port {{.Port}}/{{.Protocol}}{{else}}installed package{{end}} · {{.CheckID}}{{if .Confidence}} · <span title="{{if eq .Confidence "confirmed"}}We saw this happen.{{else}}Worked out from the version number or the port, not seen directly.{{end}}">{{.Confidence}}</span>{{end}}</p>
       <p><b>What we saw</b> <span class="preLine">{{.Evidence}}</span></p>
       <p><b>Fix</b> {{.Fix}}</p>
       <button type="button" class="copy" data-fix="{{.Fix}}">Copy fix</button>
@@ -30,7 +31,7 @@
   {{if .Errors}}
   <div class="card warnCard">
     <h2>{{len .Errors}} {{if eq (len .Errors) 1}}check{{else}}checks{{end}} couldn't finish</h2>
-    <ul class="errorList">{{range .Errors}}<li><span class="mono">port {{.Port}}</span> · {{.CheckID}} · {{.Error}}</li>{{end}}</ul>
+    <ul class="errorList">{{range .Errors}}<li>{{if .Port}}<span class="mono">port {{.Port}}</span> · {{end}} {{.CheckID}} · {{.Error}}</li>{{end}}</ul>
   </div>
   {{end}}
 </section>

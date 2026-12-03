@@ -93,7 +93,7 @@ func TestRematch(t *testing.T) {
 	dir := t.TempDir()
 	st := openStore(t, dir)
 	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
-	if res, err := Rematch(st, nil, now); err != nil || res != (RematchResult{}) {
+	if res, err := (&Service{}).Rematch(st, nil, now); err != nil || res != (RematchResult{}) {
 		t.Fatalf("no data: %+v %v", res, err)
 	}
 
@@ -109,7 +109,7 @@ func TestRematch(t *testing.T) {
 	}
 
 	db := importCVEs(t, dir)
-	res, err := Rematch(st, db, now)
+	res, err := (&Service{}).Rematch(st, db, now)
 	if err != nil || res != (RematchResult{Scans: 1, New: 1, Hosts: 1, Exploited: 1}) {
 		t.Fatalf("first rematch = %+v %v", res, err)
 	}
@@ -121,7 +121,7 @@ func TestRematch(t *testing.T) {
 
 	// Nothing new the second time, but a changed EPSS is saved.
 	db.Advisories["CVE-2024-6387"].EPSS = 0.9
-	res, err = Rematch(st, db, now)
+	res, err = (&Service{}).Rematch(st, db, now)
 	if err != nil || res != (RematchResult{Scans: 1}) {
 		t.Fatalf("second rematch = %+v %v", res, err)
 	}
@@ -132,16 +132,16 @@ func TestRematch(t *testing.T) {
 
 	// A CVE that just got on the known exploited list counts.
 	db.Advisories["CVE-2024-6387"].KEV = false
-	if _, err := Rematch(st, db, now); err != nil {
+	if _, err := (&Service{}).Rematch(st, db, now); err != nil {
 		t.Fatal(err)
 	}
 	db.Advisories["CVE-2024-6387"].KEV = true
-	if res, err := Rematch(st, db, now); err != nil || res.Exploited != 1 || res.New != 0 {
+	if res, err := (&Service{}).Rematch(st, db, now); err != nil || res.Exploited != 1 || res.New != 0 {
 		t.Errorf("newly exploited = %+v %v", res, err)
 	}
 
 	st.Close()
-	if _, err := Rematch(st, db, now); err == nil {
+	if _, err := (&Service{}).Rematch(st, db, now); err == nil {
 		t.Error("closed store should fail")
 	}
 }

@@ -8,8 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"path/filepath"
-	"slices"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -19,15 +18,20 @@ import (
 	"github.com/nuqs-org/nuqs/internal/tools"
 )
 
-// update downloads every CVE for the common network products and for every
-// product in the saved scans, plus CISA's known exploited list and EPSS
-// scores. Then it runs retro-scan on the newest scans.
+// update downloads the picked data feeds: by default every CVE for the
+// common network products and every product in the saved scans, CISA's
+// known exploited list and EPSS scores. --use picks others, like every CVE
+// in NVD or distro package advisories for logged in scans. Then it runs
+// retro-scan on the newest scans.
 func (a *App) update(ctx context.Context, args []string) int {
 	fs := flag.NewFlagSet("update", flag.ContinueOnError)
 	fs.SetOutput(a.Stderr)
 	status := fs.Bool("status", false, "show how fresh the CVE data is, download nothing")
 	from := fs.String("from", "", "import saved files from a folder instead of downloading (nvd/*.json, kev.json, epss.json)")
 	noRematch := fs.Bool("no-rematch", false, "don't check the saved scans against the new data")
+	use := fs.String("use", "", "pick which data to download from now on, like \"nvd,kev,epss,osv-debian\" (see --status for the list)")
+	skip := fs.String("skip", "", "skip some of the picked data this time only, like \"epss\"")
+	remove := fs.String("remove", "", "delete the data of a distro feed, or \"nvd-full\" to go back to network products only")
 	var extra []string
 	fs.Func("product", `also download CVEs for this product, as "vendor:product" like "openbsd:openssh" (can repeat)`, func(v string) error {
 		v = strings.ToLower(strings.TrimSpace(v))
@@ -38,7 +42,7 @@ func (a *App) update(ctx context.Context, args []string) int {
 		return nil
 	})
 	fs.Usage = func() {
-		fmt.Fprintln(a.Stderr, "Usage: nuqs update [--status] [--from <folder>] [--product vendor:product] [--no-rematch]")
+		fmt.Fprintln(a.Stderr, "Usage: nuqs update [--status] [--use feeds] [--skip feeds] [--remove feed] [--from <folder>] [--product vendor:product] [--no-rematch]")
 		fmt.Fprintln(a.Stderr, "Set NVD_API_KEY to download about 10 times faster (free key from https://nvd.nist.gov/developers/request-an-api-key).")
 		fs.PrintDefaults()
 	}
@@ -72,17 +76,68 @@ func (a *App) update(ctx context.Context, args []string) int {
 	if a.ConfigureUpdater != nil {
 		a.ConfigureUpdater(u)
 	}
+	choice, err := advisory.LoadChoice(dir)
+	if err != nil {
+		fmt.Fprintln(a.Stderr, "error:", err)
+		return ExitError
+	}
+	if *use != "" {
+		if choice, err = advisory.ParseChoice(*use); err != nil {
+			fmt.Fprintln(a.Stderr, "error:", err)
+			return ExitUsage
+		}
+		if err := choice.Save(dir); err != nil {
+			fmt.Fprintln(a.Stderr, "error:", err)
+			return ExitError
+		}
+		fmt.Fprintf(a.Stderr, "From now on nuqs update downloads: %s\n", strings.Join(choice.Picked(), ", "))
+	}
+	if *skip != "" {
+		skipped, err := advisory.ParseChoice(*skip)
+		if err != nil {
+			fmt.Fprintln(a.Stderr, "error:", err)
+			return ExitUsage
+		}
+		for id := range skipped {
+			delete(choice, id)
+		}
+	}
+	u.Use = choice
+	if *remove != "" {
+		products, err := tools.UpdateProducts(st, extra)
+		if err == nil {
+			_, err = u.Remove(*remove, products)
+		}
+		if err != nil {
+			fmt.Fprintln(a.Stderr, "error:", err)
+			return ExitError
+		}
+		delete(choice, *remove)
+		if err := choice.Save(dir); err != nil {
+			fmt.Fprintln(a.Stderr, "error:", err)
+			return ExitError
+		}
+		fmt.Fprintf(a.Stdout, "Removed the %s data.\n", *remove)
+		return ExitOK
+	}
 	var db *advisory.DB
 	var res advisory.Result
 	if *from != "" {
 		db, res, err = u.Import(*from)
 	} else {
-		products, perr := updateProducts(st, extra)
+		products, perr := tools.UpdateProducts(st, extra)
 		if perr != nil {
 			fmt.Fprintln(a.Stderr, "error:", perr)
 			return ExitError
 		}
-		if u.APIKey == "" {
+		switch {
+		case len(choice.Picked()) == 0:
+			fmt.Fprintln(a.Stderr, "Nothing picked to download. Pick some with: nuqs update --use nvd,kev,epss")
+			return ExitUsage
+		case u.APIKey != "":
+		case choice["nvd-full"]:
+			fmt.Fprintln(a.Stderr, "Downloading every CVE in NVD. Without NVD_API_KEY the first time takes 15 to 30 minutes, NVD limits how fast we can ask.")
+		case choice["nvd"]:
 			fmt.Fprintf(a.Stderr, "Downloading CVEs for %d products. Without NVD_API_KEY this takes a few minutes, NVD limits how fast we can ask.\n", len(products))
 		}
 		db, res, err = u.Update(ctx, products)
@@ -96,26 +151,15 @@ func (a *App) update(ctx context.Context, args []string) int {
 	}
 	fmt.Fprintf(a.Stdout, "CVE data updated: %d CVEs, %d known exploited, %d with an EPSS score. %d new, %d changed, %d removed.\n",
 		res.CVEs, res.KEV, res.EPSS, res.Added, res.Changed, res.Removed)
+	for _, id := range res.Feeds {
+		if f, _ := advisory.FeedByID(id); f.OSV != "" {
+			fmt.Fprintf(a.Stdout, "%s: %d advisories.\n", f.Name, db.Sources[id].Count)
+		}
+	}
 	if *noRematch {
 		return ExitOK
 	}
 	return a.retroScan(st, db)
-}
-
-// updateProducts is what "nuqs update" downloads CVEs for: the common
-// products, every product in the saved scans, and any asked for.
-func updateProducts(st *store.Store, extra []string) ([]string, error) {
-	keys := slices.Clone(advisory.Common)
-	seen, err := st.Products()
-	if err != nil {
-		return nil, err
-	}
-	for _, p := range seen {
-		keys = append(keys, advisory.KeysFor(p.Name, p.CPE)...)
-	}
-	keys = append(keys, extra...)
-	slices.Sort(keys)
-	return slices.Compact(keys), nil
 }
 
 // rematch runs retro-scan on its own.
@@ -150,7 +194,7 @@ func (a *App) rematch(args []string) int {
 // retroScan matches the newest saved scans against the CVE data again and
 // says what it found.
 func (a *App) retroScan(st *store.Store, db *advisory.DB) int {
-	res, err := tools.Rematch(st, db, time.Now())
+	res, err := (&tools.Service{DataDir: a.dataDir()}).Rematch(st, db, time.Now())
 	if err != nil {
 		fmt.Fprintln(a.Stderr, "error: retro-scan:", err)
 		return ExitError
@@ -182,20 +226,29 @@ func (a *App) cveStatus(dir string) int {
 		fmt.Fprintln(a.Stdout, "No CVE data yet. Download it with: nuqs update")
 		return ExitOK
 	}
-	fmt.Fprintf(a.Stdout, "CVE data in %s\n\n", filepath.Join(dir, advisory.FileName))
+	choice, err := advisory.LoadChoice(dir)
+	if err != nil {
+		fmt.Fprintln(a.Stderr, "error:", err)
+		return ExitError
+	}
+	fmt.Fprintf(a.Stdout, "Data in %s\n\n", dir)
 	tw := tabwriter.NewWriter(a.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "SOURCE\tUPDATED\tENTRIES")
-	for _, src := range []struct{ key, name string }{{"nvd", "CVEs (NVD)"}, {"kev", "Known exploited (CISA KEV)"}, {"epss", "Exploit chance (EPSS)"}} {
-		s, ok := db.Sources[src.key]
-		if !ok {
-			fmt.Fprintf(tw, "%s\tnever\t-\n", src.name)
-			continue
+	fmt.Fprintln(tw, "PICKED\tFEED\tWHAT\tUPDATED\tENTRIES")
+	for _, f := range advisory.Feeds {
+		picked := "-"
+		if choice[f.ID] {
+			picked = "yes"
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%d\n", src.name, s.Updated.Local().Format("2006-01-02 15:04"), s.Count)
+		updated, count := "never", "-"
+		if s, ok := db.Sources[f.ID]; ok {
+			updated, count = s.Updated.Local().Format("2006-01-02 15:04"), strconv.Itoa(s.Count)
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", picked, f.ID, f.Name, updated, count)
 	}
 	if err := tw.Flush(); err != nil {
 		return ExitError
 	}
 	fmt.Fprintf(a.Stdout, "\n%d CVEs for %d products.\n", db.Len(), len(db.Products))
+	fmt.Fprintln(a.Stdout, `Pick what to download with: nuqs update --use nvd,kev,epss,osv-debian`)
 	return ExitOK
 }

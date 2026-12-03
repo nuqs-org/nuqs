@@ -20,6 +20,7 @@ import (
 	"github.com/nuqs-org/nuqs/internal/advisory"
 	"github.com/nuqs-org/nuqs/internal/check"
 	"github.com/nuqs-org/nuqs/internal/engine"
+	"github.com/nuqs-org/nuqs/internal/hostinfo"
 	"github.com/nuqs-org/nuqs/internal/model"
 	"github.com/nuqs-org/nuqs/internal/nmap"
 	"github.com/nuqs-org/nuqs/internal/target"
@@ -75,6 +76,10 @@ type ScanRequest struct {
 	Force        bool   `json:"force"`
 	Workers      int    `json:"workers"`
 	Timeout      string `json:"timeout"`
+	// SSHUser and SSHPassword turn on a logged in scan. The password is
+	// never saved: Scans.Start clears it before the settings are stored.
+	SSHUser     string `json:"ssh_user,omitempty"`
+	SSHPassword string `json:"ssh_password,omitempty"`
 }
 
 // ValidatedScan holds cleaned, checked scan settings ready to run.
@@ -86,6 +91,8 @@ type ValidatedScan struct {
 	SkipPing     bool
 	Workers      int
 	Timeout      time.Duration
+	// Login is the username and password for a logged in scan, nil for none.
+	Login *hostinfo.Creds
 }
 
 // Service runs Nuqs actions using a shared scanner, check list and target policy.
@@ -101,8 +108,12 @@ type Service struct {
 	// DataDir is where "nuqs update" keeps the CVE data. Scans match every
 	// service against it. Empty means no CVE matching.
 	DataDir string
+	// Collect logs in to one host for a logged in scan. Nil means over SSH,
+	// trusting the host keys in DataDir. Tests replace it.
+	Collect func(ctx context.Context, addr string, c hostinfo.Creds) (*hostinfo.Info, error)
 
-	cves cveCache // the CVE data, read again only when the file changes
+	cves    cveCache                // the CVE data, read again only when the file changes
+	distros map[string]*distroCache // distro feeds, the same way
 }
 
 // ListChecks returns metadata for every registered check.
@@ -304,7 +315,22 @@ func (s *Service) ValidateScan(req ScanRequest) (ValidatedScan, error) {
 		}
 	}
 
+	var login *hostinfo.Creds
+	user := strings.TrimSpace(req.SSHUser)
+	switch {
+	case user == "" && req.SSHPassword != "":
+		return ValidatedScan{}, &ValidationError{Message: "Enter the SSH username too, or clear the password."}
+	case user != "" && req.SSHPassword == "":
+		return ValidatedScan{}, &ValidationError{Message: "Enter the SSH password too. Nuqs never saves it, so enter it again for each scan."}
+	case user != "":
+		if len(user) > 100 || strings.ContainsAny(user, " \t\r\n") {
+			return ValidatedScan{}, &ValidationError{Message: "That SSH username doesn't look right."}
+		}
+		login = &hostinfo.Creds{User: user, Password: req.SSHPassword}
+	}
+
 	return ValidatedScan{
+		Login:        login,
 		Targets:      targets,
 		Ports:        ports,
 		TopPorts:     topPorts,
@@ -346,6 +372,9 @@ func (s *Service) RunValidated(ctx context.Context, scan ValidatedScan, onEvent 
 		OnEvent:      onEvent,
 	}
 	rep, err := eng.Run(ctx, scan.Targets)
+	if rep != nil && scan.Login != nil && err == nil {
+		s.logIn(ctx, rep, *scan.Login)
+	}
 	if rep != nil {
 		s.addCVEs(rep)
 	}

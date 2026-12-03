@@ -137,7 +137,7 @@
       <div class="card warnCard">
         <h2>{{len .Errors}} {{if eq (len .Errors) 1}}check{{else}}checks{{end}} couldn't finish</h2>
         <p>These aren't findings. We couldn't tell either way, so look at these by hand.</p>
-        <ul class="errorList">{{range .Errors}}<li><span class="mono">{{.Host}}:{{.Port}}</span> · {{.CheckID}} · {{.Error}}</li>{{end}}</ul>
+        <ul class="errorList">{{range .Errors}}<li><span class="mono">{{.Host}}{{if .Port}}:{{.Port}}{{end}}</span> · {{.CheckID}} · {{.Error}}</li>{{end}}</ul>
       </div>
       {{end}}
       {{if eq .Status "stopped"}}

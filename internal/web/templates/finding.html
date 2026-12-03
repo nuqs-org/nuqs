@@ -41,7 +41,7 @@
       <thead><tr><th>Host</th><th class="wide">What we saw</th><th>Confidence</th></tr></thead>
       <tbody>{{range .Instances}}<tr>
         <td>
-          <a class="mono" href="/scans/{{$.Data.ScanID}}/hosts/{{.Host}}">{{.Host}}:{{.Port}}</a>{{if .Reopened}} <span class="badge high">reopened</span>{{end}}
+          <a class="mono" href="/scans/{{$.Data.ScanID}}/hosts/{{.Host}}">{{.Host}}{{if .Port}}:{{.Port}}{{end}}</a>{{if .Reopened}} <span class="badge high">reopened</span>{{end}}
           {{if .Hostnames}}<small>{{join .Hostnames ", "}}</small>{{end}}
           {{if not .FirstSeen.IsZero}}<small>First seen {{clock .FirstSeen}}{{if not (.LastSeen.Equal .FirstSeen)}} · Last seen {{clock .LastSeen}}{{end}}</small>{{end}}
         </td>
@@ -60,7 +60,7 @@
   <div class="card timelineCard">
     <div class="tlHead">
       <div>
-        <h3 class="mono">{{.Host}}:{{.Port}}/{{.Protocol}}</h3>
+        <h3 class="mono">{{.Host}}{{if .Port}}:{{.Port}}/{{.Protocol}}{{else}} · installed package{{end}}</h3>
         <p class="small subtle">{{.Summary}}</p>
       </div>
       {{if .Reopened}}<span class="badge high">came back after fix</span>{{end}}

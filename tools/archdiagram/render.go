@@ -112,7 +112,7 @@ var layers = []Layer{
 	{"Interfaces", []string{"internal/cli", "internal/web", "internal/api", "internal/output"}},
 	{"Services", []string{"internal/tools", "internal/auth"}},
 	{"Scanning", []string{"internal/diff", "internal/engine", "internal/nmap", "internal/progress", "internal/store", "internal/target"}},
-	{"Checks", []string{"checks", "checks/*", "internal/advisory", "internal/sshprobe"}},
+	{"Checks", []string{"checks", "checks/*", "internal/advisory", "internal/hostinfo", "internal/sshprobe"}},
 	{"Foundation", []string{"internal/model", "internal/check", "internal/version"}},
 }
 

@@ -43,7 +43,7 @@ var severityLevels = []string{"critical", "high", "medium", "low", "info"}
 const cspPolicy = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
 
 // pages are the full workspace pages, each filling the "content" block of layout.html.
-var pages = []string{"scans.html", "new.html", "settings.html", "scan.html", "host.html", "finding.html", "checks.html", "check.html", "cves.html", "users.html"}
+var pages = []string{"scans.html", "new.html", "settings.html", "scan.html", "host.html", "finding.html", "checks.html", "check.html", "cves.html", "data.html", "users.html"}
 
 // authPages are standalone screens rendered without workspace chrome.
 var authPages = []string{"setup.html", "login.html", "reset_password.html"}
@@ -52,6 +52,8 @@ var authPages = []string{"setup.html", "login.html", "reset_password.html"}
 type Handler struct {
 	Service *tools.Service
 	Scans   *tools.Scans
+	// Updates downloads vulnerability data from the data page.
+	Updates *tools.Updates
 	Addr    string
 	// Auth enables accounts, sessions, RBAC and user management pages when non-nil.
 	Auth *auth.Service
@@ -90,7 +92,7 @@ func New(svc *tools.Service, scans *tools.Scans, addr string) (*Handler, error) 
 			return template.URL(path + "?" + p.Link(page)) //nolint:gosec // built by url.Values.Encode
 		},
 	}
-	base, err := template.New("").Funcs(funcs).ParseFS(assets, "templates/layout.html", "templates/parts.html", "templates/checks_library.html", "templates/cves_list.html")
+	base, err := template.New("").Funcs(funcs).ParseFS(assets, "templates/layout.html", "templates/parts.html", "templates/checks_library.html", "templates/cves_list.html", "templates/data_feeds.html")
 	if err != nil {
 		return nil, fmt.Errorf("web: parse templates: %w", err)
 	}
@@ -101,6 +103,7 @@ func New(svc *tools.Service, scans *tools.Scans, addr string) (*Handler, error) 
 	h := &Handler{
 		Service:   svc,
 		Scans:     scans,
+		Updates:   &tools.Updates{Service: svc, Scans: scans},
 		Addr:      addr,
 		pages:     map[string]*template.Template{},
 		authPages: map[string]*template.Template{},
@@ -167,6 +170,12 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /cves", h.cvesPage)
 	mux.HandleFunc("GET /partials/cves", h.cvesPartial)
 	mux.HandleFunc("GET /partials/checks", h.checksPartial)
+	mux.HandleFunc("GET /data", h.dataPage)
+	mux.HandleFunc("GET /partials/data", h.dataPartial)
+	mux.HandleFunc("POST /data/pick", h.dataPick)
+	mux.HandleFunc("POST /data/update", h.dataUpdate)
+	mux.HandleFunc("POST /data/stop", h.dataStop)
+	mux.HandleFunc("POST /data/remove", h.dataRemove)
 	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/static/nuqs-logo.png", http.StatusMovedPermanently)
 	})

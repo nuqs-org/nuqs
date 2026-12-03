@@ -47,14 +47,14 @@ func Text(w io.Writer, r *engine.Report) error {
 					exploited = "yes\t"
 				}
 			}
-			fmt.Fprintf(tw, "  %s\t%s%s\t%s\t%d/%s\t%s\t%s\n", strings.ToUpper(f.Severity.String()), exploited, confidence(f), f.Host, f.Port, f.Protocol, f.CheckID, f.Title)
+			fmt.Fprintf(tw, "  %s\t%s%s\t%s\t%s\t%s\t%s\n", strings.ToUpper(f.Severity.String()), exploited, confidence(f), f.Host, where(f.Port, f.Protocol), f.CheckID, f.Title)
 		}
 		if err := tw.Flush(); err != nil {
 			return err
 		}
 		p.f("\nDetails:\n")
 		for _, f := range r.Findings {
-			p.f("  [%s] %s on %s:%d (%s%s)\n", strings.ToUpper(f.Severity.String()), f.Title, f.Host, f.Port, confidence(f), risk(f))
+			p.f("  [%s] %s on %s (%s%s)\n", strings.ToUpper(f.Severity.String()), f.Title, at(f.Host, f.Port), confidence(f), risk(f))
 			p.f("    Evidence: %s\n", strings.ReplaceAll(f.Evidence, "\n", "\n              "))
 			p.f("    Fix: %s\n", f.Fix)
 		}
@@ -63,7 +63,7 @@ func Text(w io.Writer, r *engine.Report) error {
 	if len(r.Errors) > 0 {
 		p.f("\nChecks that could not finish (%d):\n", len(r.Errors))
 		for _, e := range r.Errors {
-			p.f("  %s on %s:%d: %s\n", e.CheckID, e.Host, e.Port, firstLine(e.Error))
+			p.f("  %s on %s: %s\n", e.CheckID, at(e.Host, e.Port), firstLine(e.Error))
 		}
 	}
 	return p.err
@@ -117,4 +117,21 @@ func firstLine(s string) string {
 		return s[:i]
 	}
 	return s
+}
+
+// where is a finding's port, or "package" for one found in an installed
+// package by a logged in scan.
+func where(port int, proto string) string {
+	if port == 0 {
+		return "package"
+	}
+	return fmt.Sprintf("%d/%s", port, proto)
+}
+
+// at is "host:port", or just the host when there's no port.
+func at(host string, port int) string {
+	if port == 0 {
+		return host
+	}
+	return fmt.Sprintf("%s:%d", host, port)
 }

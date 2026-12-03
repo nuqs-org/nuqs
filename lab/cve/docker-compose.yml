@@ -2,6 +2,7 @@
 #
 #   docker compose -f lab/cve/docker-compose.yml -p nuqs-cve-lab up -d --build
 #   nuqs scan -Pn -p 13022,13080,13081,13306,13379 127.0.0.1
+#   NUQS_SSH_PASSWORD=lab nuqs scan -Pn -p 13023 --ssh-user lab 127.0.0.1   (logged in, needs nuqs update --use nvd,kev,epss,osv-debian)
 #   docker compose -f lab/cve/docker-compose.yml -p nuqs-cve-lab down --rmi local
 services:
   apache:   # Apache 2.4.49: path traversal CVE-2021-41773 and CVE-2021-42013 (both known exploited), plus ~30 more
@@ -22,3 +23,6 @@ services:
   ssh:      # OpenSSH 8.1p1: CVE-2023-38408 and others
     build: ./ssh
     ports: ["127.0.0.1:13022:22"]
+  login:    # Debian 12.0 with old packages and SSH password login (lab / lab), for logged in scans
+    build: ./login
+    ports: ["127.0.0.1:13023:22"]

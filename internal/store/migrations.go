@@ -98,6 +98,10 @@ var migrations = []string{
 	ALTER TABLE findings ADD COLUMN kev INTEGER NOT NULL DEFAULT 0;
 	ALTER TABLE findings ADD COLUMN epss REAL NOT NULL DEFAULT 0;
 	ALTER TABLE findings ADD COLUMN remediation TEXT NOT NULL DEFAULT '';`,
+
+	// 4: what a logged in scan found on each host, both as JSON.
+	`ALTER TABLE hosts ADD COLUMN os TEXT NOT NULL DEFAULT '';
+	ALTER TABLE hosts ADD COLUMN packages TEXT NOT NULL DEFAULT '';`,
 }
 
 // migrate runs the migrations this database hasn't had yet, each in its own

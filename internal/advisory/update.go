@@ -22,9 +22,11 @@ import (
 
 // Where the data comes from.
 const (
-	NVDURL  = "https://services.nvd.nist.gov/rest/json/cves/2.0"
-	KEVURL  = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
-	EPSSURL = "https://api.first.org/data/v1/epss"
+	NVDURL      = "https://services.nvd.nist.gov/rest/json/cves/2.0"
+	KEVURL      = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
+	EPSSURL     = "https://api.first.org/data/v1/epss"
+	EPSSBulkURL = "https://epss.empiricalsecurity.com/epss_scores-current.csv.gz"
+	OSVURL      = "https://osv-vulnerabilities.storage.googleapis.com" // then /<ecosystem>/all.zip
 )
 
 const (
@@ -35,6 +37,8 @@ const (
 	nvdWindow = 119 * 24 * time.Hour
 	// epssBatch is how many CVEs we ask EPSS about per request.
 	epssBatch = 100
+	// maxZip caps one OSV download.
+	maxZip = 2 << 30
 	// maxBody caps one download, a full NVD page is a few MB.
 	maxBody = 256 << 20
 )
@@ -50,10 +54,20 @@ type Updater struct {
 	NVDURL  string                        // empty means the real ones, tests point these at a fake server
 	KEVURL  string
 	EPSSURL string
+	// EPSSBulkURL and OSVURL are like the ones above.
+	EPSSBulkURL string
+	OSVURL      string
+	// Use is which feeds to download. Nil means the ones picked in the data
+	// folder (see LoadChoice). Feeds not in it are skipped and keep their data.
+	Use Choice
+	// OnFeed is told when each feed starts ("running"), ends ("done") or
+	// fails (the error), for progress in the web UI. It may be nil.
+	OnFeed func(feed, state string)
 }
 
 // Result says what an update or import changed.
 type Result struct {
+	Feeds    []string // feeds that were downloaded
 	Products int      // products whose CVEs were downloaded
 	Added    int      // new CVEs
 	Changed  int      // CVEs whose data changed
@@ -62,6 +76,12 @@ type Result struct {
 	KEV      int      // of those, how many are known exploited
 	EPSS     int      // of those, how many have an EPSS score
 	Warnings []string // sources that failed, their old data was kept
+}
+
+func (u *Updater) feed(id, state string) {
+	if u.OnFeed != nil {
+		u.OnFeed(id, state)
+	}
 }
 
 func (u *Updater) logf(format string, a ...any) {
@@ -95,11 +115,18 @@ func (u *Updater) delay() time.Duration {
 	}
 }
 
-// Update downloads the CVEs for these products ("vendor:product" names, see
-// Common and KeysFor), the KEV list and EPSS scores, and saves them. A source
-// that fails keeps its old data and is listed in Result.Warnings. It only
-// returns an error when nothing could be downloaded or saving failed.
+// Update downloads the picked feeds (see Use) and saves them. products are
+// the "vendor:product" names for the "nvd" feed (see Common and KeysFor). A
+// feed that fails keeps its old data and is listed in Result.Warnings. It
+// only returns an error when nothing could be downloaded or saving failed.
 func (u *Updater) Update(ctx context.Context, products []string) (*DB, Result, error) {
+	use := u.Use
+	if use == nil {
+		var err error
+		if use, err = LoadChoice(u.Dir); err != nil {
+			return nil, Result{}, err
+		}
+	}
 	db, err := Load(u.Dir)
 	if err != nil {
 		return nil, Result{}, err
@@ -109,60 +136,276 @@ func (u *Updater) Update(ctx context.Context, products []string) (*DB, Result, e
 	}
 	before := snapshot(db)
 	var res Result
+	start := u.now()
+	tried, ok := 0, 0 // feeds with CVEs, KEV and EPSS alone aren't worth saving
+	step := func(id string, run func() error) {
+		if !use[id] {
+			u.feed(id, "skipped")
+			return
+		}
+		cves := id != "kev" && id != "epss"
+		if cves {
+			tried++
+		}
+		u.feed(id, "running")
+		if err := run(); err != nil {
+			if ctx.Err() == nil {
+				if !errors.Is(err, errWarned) {
+					res.Warnings = append(res.Warnings, err.Error())
+				}
+				u.feed(id, err.Error())
+			}
+			return
+		}
+		if cves {
+			ok++
+		}
+		res.Feeds = append(res.Feeds, id)
+		u.feed(id, "done")
+	}
 
+	if use["nvd-full"] {
+		u.feed("nvd", "skipped") // every CVE includes the network ones
+		step("nvd-full", func() error { return u.updateAllNVD(ctx, db, start) })
+	} else {
+		step("nvd", func() error {
+			n, err := u.updateProducts(ctx, db, products, start, &res)
+			res.Products = n
+			if err == nil && db.Sources["nvd-full"] != (Source{}) {
+				prune(db, products)
+			}
+			return err
+		})
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, res, err
+	}
+	for _, f := range Feeds {
+		if f.OSV != "" {
+			step(f.ID, func() error { return u.updateDistro(ctx, db, f, start) })
+			if err := ctx.Err(); err != nil {
+				return nil, res, err
+			}
+		}
+	}
+	if err := addDistroCVEs(u.Dir, db); err != nil {
+		res.Warnings = append(res.Warnings, err.Error())
+	}
+	step("kev", func() error {
+		if err := u.fetchKEV(ctx, db); err != nil {
+			return errors.New("known exploited list: " + err.Error())
+		}
+		return nil
+	})
+	step("epss", func() error {
+		if err := u.fetchEPSS(ctx, db); err != nil {
+			return errors.New("EPSS scores: " + err.Error())
+		}
+		return nil
+	})
+	if err := ctx.Err(); err != nil {
+		return nil, res, err
+	}
+	if ok == 0 && tried > 0 && len(before) == 0 {
+		return nil, res, fmt.Errorf("couldn't download any CVE data: %s", strings.Join(res.Warnings, "; "))
+	}
+	res, err = u.finish(db, before, res)
+	if err != nil {
+		return nil, res, err
+	}
+	return db, res, nil
+}
+
+// epssBulk is how many CVEs make it faster to get the daily file with every
+// score instead of asking about each one. A variable so tests can lower it.
+var epssBulk = 3000
+
+// errWarned marks an error already listed in Result.Warnings in more detail.
+var errWarned = errors.New("see the warnings")
+
+// updateProducts downloads the CVEs for each product, or only the ones
+// changed since last time. It fails only when every product failed.
+func (u *Updater) updateProducts(ctx context.Context, db *DB, products []string, start time.Time, res *Result) (int, error) {
 	products = slices.Clone(products)
 	slices.Sort(products)
 	products = slices.Compact(products)
-	start := u.now()
 	ok := 0
 	for i, key := range products {
 		if err := ctx.Err(); err != nil {
-			return nil, res, err
+			return ok, err
 		}
 		u.logf("Downloading CVEs for %s (%d of %d)...", key, i+1, len(products))
 		since := time.Time{}
 		if last, seen := db.Products[key]; seen && start.Sub(last) < nvdWindow {
 			since = last
 		}
-		added, removed, err := u.fetchNVD(ctx, key, since, start)
+		q := url.Values{}
+		q.Set("virtualMatchString", "cpe:2.3:a:"+key)
+		added, removed, err := u.fetchNVD(ctx, q, since, start, nil)
 		if err != nil {
 			if ctx.Err() != nil {
-				return nil, res, ctx.Err()
+				return ok, ctx.Err()
 			}
 			res.Warnings = append(res.Warnings, fmt.Sprintf("CVEs for %s: %v", key, err))
 			continue
 		}
-		for _, a := range added {
-			if old := db.Advisories[a.ID]; old != nil {
-				a.KEV, a.KEVAdded, a.Ransomware, a.EPSS = old.KEV, old.KEVAdded, old.Ransomware, old.EPSS
-			}
-			db.Advisories[a.ID] = a
-		}
-		for _, id := range removed {
-			delete(db.Advisories, id)
-		}
+		merge(db, added, removed)
 		db.Products[key] = start
 		ok++
 	}
 	if ok > 0 {
 		db.Sources["nvd"] = Source{Updated: start, Count: len(db.Advisories)}
 	}
+	if ok == 0 && len(products) > 0 {
+		return 0, fmt.Errorf("%w: no product's CVEs could be downloaded", errWarned)
+	}
+	return ok, nil
+}
 
-	if err := u.fetchKEV(ctx, db); err != nil {
-		res.Warnings = append(res.Warnings, "known exploited list: "+err.Error())
+// updateAllNVD downloads every CVE NVD has, or only the ones changed since
+// last time.
+func (u *Updater) updateAllNVD(ctx context.Context, db *DB, start time.Time) error {
+	since := time.Time{}
+	if last := db.Sources["nvd-full"].Updated; !last.IsZero() && start.Sub(last) < nvdWindow {
+		since = last
+		u.logf("Downloading CVEs NVD changed since %s...", last.Local().Format("2006-01-02 15:04"))
+	} else {
+		u.logf("Downloading every CVE from NVD. That's about 300,000, it takes a while without an NVD API key...")
 	}
-	if err := u.fetchEPSS(ctx, db); err != nil {
-		res.Warnings = append(res.Warnings, "EPSS scores: "+err.Error())
-	}
-	if ok == 0 && len(products) > 0 && len(before) == 0 {
-		return nil, res, fmt.Errorf("couldn't download any CVE data: %s", strings.Join(res.Warnings, "; "))
-	}
-	res.Products = ok
-	res, err = u.finish(db, before, res)
+	added, removed, err := u.fetchNVD(ctx, url.Values{}, since, start, func(done, total int) {
+		u.logf("Got %d of %d CVEs from NVD...", done, total)
+	})
 	if err != nil {
-		return nil, res, err
+		return fmt.Errorf("every CVE from NVD: %w", err)
 	}
-	return db, res, nil
+	merge(db, added, removed)
+	db.Sources["nvd-full"] = Source{Updated: start, Count: len(db.Advisories)}
+	delete(db.Sources, "nvd")
+	return nil
+}
+
+// merge puts downloaded CVEs into db, keeping the KEV and EPSS data we had.
+func merge(db *DB, added []*Advisory, removed []string) {
+	for _, a := range added {
+		if old := db.Advisories[a.ID]; old != nil {
+			a.KEV, a.KEVAdded, a.Ransomware, a.EPSS = old.KEV, old.KEVAdded, old.Ransomware, old.EPSS
+		}
+		db.Advisories[a.ID] = a
+	}
+	for _, id := range removed {
+		delete(db.Advisories, id)
+	}
+}
+
+// prune goes back from every CVE to the network products only: it drops the
+// CVEs that affect none of these products.
+func prune(db *DB, products []string) {
+	keep := map[string]bool{}
+	for _, p := range products {
+		keep[p] = true
+	}
+	for id, a := range db.Advisories {
+		if a.Distro || slices.ContainsFunc(a.Affects, func(af Affected) bool { return keep[af.Product] }) {
+			continue
+		}
+		delete(db.Advisories, id)
+	}
+	delete(db.Sources, "nvd-full")
+	for _, p := range products {
+		db.Products[p] = db.Sources["nvd"].Updated
+	}
+}
+
+// updateDistro downloads one distro's advisories from OSV and saves them
+// in their own file.
+func (u *Updater) updateDistro(ctx context.Context, db *DB, f Feed, now time.Time) error {
+	u.logf("Downloading %s advisories from OSV...", f.Name)
+	tmp, err := os.CreateTemp(u.Dir, f.ID+".*.zip")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	link := cmp.Or(u.OSVURL, OSVURL) + "/" + url.PathEscape(f.OSV) + "/all.zip"
+	err = u.get(ctx, link, false, func(r io.Reader) error {
+		_, err := io.Copy(tmp, io.LimitReader(r, maxZip))
+		return err
+	})
+	if err = cmp.Or(err, tmp.Close()); err != nil {
+		return fmt.Errorf("%s: %w", f.Name, err)
+	}
+	u.logf("Reading %s advisories...", f.Name)
+	d, err := ReadOSVZip(tmp.Name(), f, now)
+	if err != nil {
+		return err
+	}
+	if err := d.Save(u.Dir); err != nil {
+		return err
+	}
+	db.Sources[f.ID] = Source{Updated: now, Count: d.Count()}
+	return nil
+}
+
+// addDistroCVEs adds the CVEs that distro feeds know and NVD data doesn't,
+// so they get KEV and EPSS data too and show in the CVE library. It starts
+// over each time, so a removed feed takes its CVEs with it.
+func addDistroCVEs(dir string, db *DB) error {
+	for id, a := range db.Advisories {
+		if a.Distro {
+			delete(db.Advisories, id)
+		}
+	}
+	for _, f := range Feeds {
+		if f.OSV == "" {
+			continue
+		}
+		d, err := LoadDistro(dir, f.ID)
+		if err != nil {
+			return err
+		}
+		if d == nil {
+			delete(db.Sources, f.ID)
+			continue
+		}
+		for _, n := range d.Notes {
+			for _, cve := range n.CVEs {
+				if db.Advisories[cve] == nil {
+					db.Advisories[cve] = &Advisory{ID: cve, Summary: n.Summary, Severity: n.Severity, Score: n.Score, Distro: true}
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// Remove deletes a feed's data: a distro's advisories, or every CVE from
+// NVD, going back to the network products only (given as products).
+func (u *Updater) Remove(id string, products []string) (Result, error) {
+	f, ok := FeedByID(id)
+	if !ok || (f.OSV == "" && id != "nvd-full") {
+		return Result{}, fmt.Errorf("only every CVE from NVD and distro feeds can be removed, not %q", id)
+	}
+	db, err := Load(u.Dir)
+	if err != nil {
+		return Result{}, err
+	}
+	if db == nil {
+		db = New()
+	}
+	before := snapshot(db)
+	if f.OSV != "" {
+		if err := os.Remove(filepath.Join(u.Dir, DistroFile(id))); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return Result{}, err
+		}
+	} else if db.Sources["nvd-full"] != (Source{}) {
+		if db.Sources["nvd"] == (Source{}) {
+			db.Sources["nvd"] = db.Sources["nvd-full"]
+		}
+		prune(db, products)
+	}
+	if err := addDistroCVEs(u.Dir, db); err != nil {
+		return Result{}, err
+	}
+	return u.finish(db, before, Result{})
 }
 
 // Import reads saved copies of the data from a folder and saves them, for
@@ -192,15 +435,7 @@ func (u *Updater) Import(from string) (*DB, Result, error) {
 		found = true
 		err := readFile(p, func(r io.Reader) error {
 			_, added, removed, err := readNVD(r)
-			for _, a := range added {
-				if old := db.Advisories[a.ID]; old != nil {
-					a.KEV, a.KEVAdded, a.Ransomware, a.EPSS = old.KEV, old.KEVAdded, old.Ransomware, old.EPSS
-				}
-				db.Advisories[a.ID] = a
-			}
-			for _, id := range removed {
-				delete(db.Advisories, id)
-			}
+			merge(db, added, removed)
 			return err
 		})
 		if err != nil {
@@ -244,8 +479,26 @@ func (u *Updater) Import(from string) (*DB, Result, error) {
 		}
 		break
 	}
+	for _, f := range Feeds {
+		p := filepath.Join(from, "osv", f.OSV+".zip")
+		if f.OSV == "" || !exists(p) {
+			continue
+		}
+		found = true
+		d, err := ReadOSVZip(p, f, now)
+		if err == nil {
+			err = d.Save(u.Dir)
+		}
+		if err != nil {
+			return nil, res, fmt.Errorf("%s: %w", p, err)
+		}
+		db.Sources[f.ID] = Source{Updated: now, Count: d.Count()}
+	}
 	if !found {
-		return nil, res, fmt.Errorf("no CVE data in %s, expected nvd/*.json, kev.json or epss.json", from)
+		return nil, res, fmt.Errorf("no CVE data in %s, expected nvd/*.json, kev.json, epss.json or osv/<distro>.zip", from)
+	}
+	if err := addDistroCVEs(u.Dir, db); err != nil {
+		return nil, res, err
 	}
 	res, err = u.finish(db, before, res)
 	if err != nil {
@@ -295,13 +548,11 @@ func sameAdvisory(a, b *Advisory) bool {
 		a.EPSS == b.EPSS && slices.Equal(a.Affects, b.Affects)
 }
 
-// fetchNVD downloads every CVE for one product, or only the ones changed
-// since a time when since isn't zero, page by page.
-func (u *Updater) fetchNVD(ctx context.Context, key string, since, until time.Time) (added []*Advisory, removed []string, err error) {
+// fetchNVD downloads every CVE matching q, or only the ones changed since a
+// time when since isn't zero, page by page. progress may be nil.
+func (u *Updater) fetchNVD(ctx context.Context, q url.Values, since, until time.Time, progress func(done, total int)) (added []*Advisory, removed []string, err error) {
 	base := cmp.Or(u.NVDURL, NVDURL)
 	for start := 0; ; {
-		q := url.Values{}
-		q.Set("virtualMatchString", "cpe:2.3:a:"+key)
 		q.Set("resultsPerPage", strconv.Itoa(nvdPageSize))
 		q.Set("startIndex", strconv.Itoa(start))
 		if !since.IsZero() {
@@ -323,6 +574,9 @@ func (u *Updater) fetchNVD(ctx context.Context, key string, since, until time.Ti
 			return nil, nil, err
 		}
 		got := len(page.Vulnerabilities)
+		if progress != nil {
+			progress(page.StartIndex+got, page.TotalResults)
+		}
 		if got == 0 || page.StartIndex+got >= page.TotalResults {
 			return added, removed, nil
 		}
@@ -348,8 +602,25 @@ func (u *Updater) fetchEPSS(ctx context.Context, db *DB) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	u.logf("Downloading EPSS scores for %d CVEs...", len(ids))
 	scores := map[string]float64{}
+	if len(ids) >= epssBulk {
+		u.logf("Downloading today's EPSS scores...")
+		err := u.get(ctx, cmp.Or(u.EPSSBulkURL, EPSSBulkURL), false, func(r io.Reader) error {
+			zr, err := gzip.NewReader(r)
+			if err != nil {
+				return err
+			}
+			got, err := readEPSSCSV(zr)
+			maps.Copy(scores, got)
+			return err
+		})
+		if err != nil {
+			return err
+		}
+		applyEPSS(db, scores, u.now())
+		return nil
+	}
+	u.logf("Downloading EPSS scores for %d CVEs...", len(ids))
 	for batch := range slices.Chunk(ids, epssBatch) {
 		q := url.Values{}
 		q.Set("cve", strings.Join(batch, ","))

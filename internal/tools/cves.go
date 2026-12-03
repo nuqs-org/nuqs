@@ -195,9 +195,12 @@ func (s *Service) addCVEs(rep *engine.Report) {
 		return
 	}
 	if db == nil {
-		return
+		db = advisory.New() // distro feeds can still match without NVD data
 	}
 	rep.Findings = append(rep.Findings, db.Findings(rep.Hosts)...)
+	pkgs, errs := s.packageFindings(db, rep.Hosts)
+	rep.Findings = append(rep.Findings, pkgs...)
+	rep.Errors = append(rep.Errors, errs...)
 	rep.Sort()
 }
 
@@ -258,16 +261,17 @@ type RematchResult struct {
 }
 
 // Rematch is retro-scan: it matches the newest scan of every scope against
-// the current CVE data again, with no network scan. New CVEs are added to
+// the current CVE data again, with no network scan. Packages from logged in
+// scans are matched again too. New CVEs are added to
 // that scan, so they show in it and as new in "nuqs diff". CVEs it already
 // had get their KEV and EPSS updated.
-func Rematch(st *store.Store, db *advisory.DB, now time.Time) (RematchResult, error) {
-	res, _, err := rematch(st, db, now)
+func (s *Service) Rematch(st *store.Store, db *advisory.DB, now time.Time) (RematchResult, error) {
+	res, _, err := s.rematch(st, db, now)
 	return res, err
 }
 
 // rematch is Rematch, and also says which scans changed.
-func rematch(st *store.Store, db *advisory.DB, now time.Time) (RematchResult, []int64, error) {
+func (s *Service) rematch(st *store.Store, db *advisory.DB, now time.Time) (RematchResult, []int64, error) {
 	var res RematchResult
 	var changed []int64
 	if db == nil {
@@ -286,7 +290,8 @@ func rematch(st *store.Store, db *advisory.DB, now time.Time) (RematchResult, []
 		}
 		var add []model.Finding
 		touched := false
-		for _, f := range db.Findings(r.Report.Hosts) {
+		pkgs, _ := s.packageFindings(db, r.Report.Hosts)
+		for _, f := range slices.Concat(db.Findings(r.Report.Hosts), pkgs) {
 			old, had := have[f.ID]
 			if !had {
 				f.Evidence = "Found by retro-scan on " + now.Local().Format("2006-01-02") + ", the scan wasn't run again. " + f.Evidence
@@ -336,7 +341,7 @@ func (m *Scans) Rematch(now time.Time) (RematchResult, error) {
 	if db == nil {
 		return RematchResult{}, errors.New("there's no CVE data yet, run nuqs update")
 	}
-	res, changed, err := rematch(m.Store, db, now)
+	res, changed, err := m.Service.rematch(m.Store, db, now)
 	if err != nil {
 		return res, err
 	}
@@ -355,4 +360,135 @@ func (m *Scans) Rematch(now time.Time) (RematchResult, error) {
 		m.mu.Unlock()
 	}
 	return res, nil
+}
+
+// distroCache keeps one distro feed in memory, like cveCache.
+type distroCache struct {
+	d    *advisory.Distro
+	mod  time.Time
+	size int64
+}
+
+// Distro loads one distro feed from DataDir, nil and no error when it
+// hasn't been downloaded. It's read again only when the file changes.
+func (s *Service) Distro(feed string) (*advisory.Distro, error) {
+	if s.DataDir == "" {
+		return nil, nil
+	}
+	s.cves.mu.Lock()
+	defer s.cves.mu.Unlock()
+	fi, err := os.Stat(filepath.Join(s.DataDir, advisory.DistroFile(feed)))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if c := s.distros[feed]; c != nil && fi.ModTime().Equal(c.mod) && fi.Size() == c.size {
+		return c.d, nil
+	}
+	d, err := advisory.LoadDistro(s.DataDir, feed)
+	if err != nil {
+		return nil, err
+	}
+	if s.distros == nil {
+		s.distros = map[string]*distroCache{}
+	}
+	s.distros[feed] = &distroCache{d: d, mod: fi.ModTime(), size: fi.Size()}
+	return d, nil
+}
+
+// packageFindings matches the packages a logged in scan found against the
+// distro feeds. It also says which hosts had no data to match against.
+func (s *Service) packageFindings(db *advisory.DB, hosts []model.Host) ([]model.Finding, []engine.CheckError) {
+	var out []model.Finding
+	var errs []engine.CheckError
+	for _, h := range hosts {
+		if h.OS == nil || len(h.Packages) == 0 {
+			continue
+		}
+		feed, ok := advisory.FeedForOS(h.OS.ID)
+		if !ok {
+			continue
+		}
+		d, err := s.Distro(feed.ID)
+		if err != nil || d == nil {
+			msg := fmt.Sprintf("no %s data yet, so its packages weren't checked. Pick %q and run nuqs update, or use Vulnerability data in the web UI", feed.Name, feed.ID)
+			if err != nil {
+				msg = err.Error() + ", run nuqs update to download it again"
+			}
+			errs = append(errs, engine.CheckError{CheckID: cveDataCheck, Host: h.Address, Error: msg})
+			continue
+		}
+		for _, hit := range d.MatchPackages(h.OS, h.Packages) {
+			out = append(out, packageFinding(db, h, feed, hit))
+		}
+	}
+	return out, errs
+}
+
+// packageFinding turns one distro advisory match into a finding.
+func packageFinding(db *advisory.DB, h model.Host, feed advisory.Feed, hit advisory.PackageHit) model.Finding {
+	id, n := hit.Advisory, hit.Note
+	if len(n.CVEs) == 1 {
+		id = n.CVEs[0]
+	}
+	f := model.Finding{
+		ID:          model.FindingID(h.Address, id+"/"+hit.Package, 0, ""),
+		CheckID:     id,
+		Title:       id + " in " + hit.Package,
+		Severity:    n.Severity,
+		Confidence:  model.Confirmed,
+		Host:        h.Address,
+		Remediation: "Upgrade the " + hit.Package + " package",
+	}
+	// NVD's rating is the one people know, use it when the distro gave none.
+	for _, cve := range n.CVEs {
+		a, ok := db.Get(cve)
+		if !ok {
+			continue
+		}
+		if !n.Rated && !a.Distro {
+			f.Severity = a.Severity
+		}
+		f.KEV = f.KEV || a.KEV
+		f.EPSS = max(f.EPSS, a.EPSS)
+	}
+	var names []string
+	for _, p := range h.Packages {
+		if p.Name == hit.Package || p.Source == hit.Package {
+			names = append(names, p.Name)
+		}
+	}
+	installed := hit.Package + " " + hit.Version
+	if len(names) > 0 && !slices.Equal(names, []string{hit.Package}) {
+		installed += " (installed as " + strings.Join(shortList(names, 6), ", ") + ")"
+	}
+	f.Evidence = fmt.Sprintf("Logged in and found %s on %s. %s says %s is fixed in %s.", installed, h.OS.Name, feed.OSV, hit.Advisory, hit.Fixed)
+	if n.Summary != "" {
+		f.Evidence += " " + n.Summary
+	}
+	f.Fix = fmt.Sprintf("Upgrade %s to %s or later: %s", hit.Package, hit.Fixed, upgradeCommand(h.OS.ID, names))
+	return f
+}
+
+// upgradeCommand is the command that installs the fix on a distro.
+func upgradeCommand(osID string, names []string) string {
+	list := strings.Join(shortList(names, 6), " ")
+	switch osID {
+	case "alpine":
+		return "apk upgrade " + list
+	case "rocky", "almalinux":
+		return "dnf upgrade " + list
+	default:
+		return "apt update && apt install --only-upgrade " + list
+	}
+}
+
+// shortList keeps the first n names and says how many more there are.
+func shortList(names []string, n int) []string {
+	if len(names) <= n {
+		return names
+	}
+	return append(slices.Clone(names[:n]), fmt.Sprintf("and %d more", len(names)-n))
 }

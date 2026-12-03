@@ -66,7 +66,7 @@ func TestUpdateFromFilesAndRetroScan(t *testing.T) {
 		t.Errorf("checks with data:\n%s", got)
 	}
 	got := run(ExitOK, "update", "--status")
-	for _, want := range []string{"CVEs (NVD)", "Known exploited (CISA KEV)", "Exploit chance (EPSS)", "5 CVEs for 0 products."} {
+	for _, want := range []string{"CVEs for network products", "CISA known exploited", "EPSS exploit scores", "5 CVEs for 0 products.", "osv-debian"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("status should say %q:\n%s", want, got)
 		}
@@ -182,5 +182,71 @@ func TestUpdateDownloads(t *testing.T) {
 	}
 	if len(asked) != len(advisory.Common)+1 {
 		t.Errorf("asked NVD %d times, want once per product", len(asked))
+	}
+}
+
+func TestUpdatePickAndSkipFeeds(t *testing.T) {
+	app, out, errOut := newApp(t, &fakeRunner{out: []byte(sshHostXML)})
+	var used []string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/kev", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"vulnerabilities": []}`)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	app.ConfigureUpdater = func(u *advisory.Updater) {
+		u.Delay, u.Client = time.Millisecond, srv.Client()
+		u.NVDURL, u.KEVURL, u.EPSSURL, u.OSVURL = srv.URL+"/nvd", srv.URL+"/kev", srv.URL+"/epss", srv.URL+"/osv"
+		u.OnFeed = func(feed, state string) {
+			if state == "running" {
+				used = append(used, feed)
+			}
+		}
+	}
+	ctx := context.Background()
+	run := func(want int, args ...string) string {
+		t.Helper()
+		out.Reset()
+		errOut.Reset()
+		if code := app.Run(ctx, args); code != want {
+			t.Fatalf("%v: exit %d, want %d\nout: %s\nerr: %s", args, code, want, out, errOut)
+		}
+		return out.String() + errOut.String()
+	}
+	run(ExitUsage, "update", "--use", "nvd,windows")
+	run(ExitUsage, "update", "--skip", "nope")
+	// The Debian feed fails, KEV works, EPSS is skipped this time.
+	got := run(ExitError, "update", "--use", "kev,epss,osv-debian", "--skip", "epss", "--no-rematch")
+	if !strings.Contains(got, "From now on nuqs update downloads: kev, epss, osv-debian") || strings.Join(used, ",") != "osv-debian,kev" {
+		t.Errorf("pick and skip: used %v\n%s", used, got)
+	}
+	if got := run(ExitOK, "update", "--status"); !strings.Contains(got, "No CVE data yet") {
+		t.Errorf("status:\n%s", got)
+	}
+	run(ExitOK, "update", "--from", feeds, "--no-rematch")
+	got = run(ExitOK, "update", "--status")
+	if !regexp.MustCompile(`yes\s+osv-debian`).MatchString(got) || !regexp.MustCompile(`-\s+nvd\s`).MatchString(got) {
+		t.Errorf("status shows picks:\n%s", got)
+	}
+	if got := run(ExitOK, "update", "--remove", "osv-debian"); !strings.Contains(got, "Removed the osv-debian data.") {
+		t.Errorf("remove:\n%s", got)
+	}
+	if c, _ := advisory.LoadChoice(app.DataDir); c["osv-debian"] {
+		t.Error("removing a feed should unpick it")
+	}
+	run(ExitError, "update", "--remove", "kev")
+	run(ExitUsage, "update", "--use", "kev", "--skip", "kev", "--no-rematch")
+}
+
+func TestScanSSHUserNeedsPassword(t *testing.T) {
+	app, _, errOut := newApp(t, &fakeRunner{out: []byte(sshHostXML)})
+	t.Setenv("NUQS_SSH_PASSWORD", "")
+	asked := ""
+	app.ReadPassword = func(prompt string) (string, error) { asked = prompt; return "", nil }
+	if code := app.Run(context.Background(), []string{"scan", "--ssh-user", "alice", "10.0.0.5"}); code != ExitUsage {
+		t.Fatalf("exit %d\n%s", code, errOut)
+	}
+	if asked != "SSH password for alice: " || !strings.Contains(errOut.String(), "NUQS_SSH_PASSWORD") {
+		t.Errorf("asked %q\n%s", asked, errOut)
 	}
 }

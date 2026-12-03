@@ -15,8 +15,8 @@ import (
 	"slices"
 )
 
-// The algorithms we speak, best first. Host key types are only listed so the
-// server can pick one, we never check the signature.
+// The algorithms we speak, best first. Probes only list host key types so the
+// server can pick one, Login checks the signature (see hostkey.go).
 var (
 	ourKex      = []string{"curve25519-sha256", "curve25519-sha256@libssh.org", "diffie-hellman-group14-sha256", "diffie-hellman-group14-sha1"}
 	ourHostKeys = []string{"ssh-ed25519", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521", "rsa-sha2-512", "rsa-sha2-256", "ssh-rsa", "ssh-dss"}
@@ -153,6 +153,7 @@ func (c *conn) keyExchange() error {
 	h.Write(k)
 	exchangeHash := h.Sum(nil)
 	c.sessionID = exchangeHash
+	c.newHash = newHash
 
 	if err := c.writePacket([]byte{msgNewKeys}); err != nil {
 		return err
@@ -184,7 +185,7 @@ func (c *conn) curve25519(h hash.Hash) ([]byte, error) {
 	}
 	r := reader{b: p[1:]}
 	hostKey, qs := r.blob(), r.blob()
-	r.blob() // signature, not checked
+	c.hostKey, c.hostSig = hostKey, r.blob() // checked by Login, probes don't need it
 	if r.err != nil {
 		return nil, fmt.Errorf("bad key exchange reply: %w", r.err)
 	}
@@ -231,7 +232,7 @@ func (c *conn) dhGroup14(h hash.Hash) ([]byte, error) {
 	}
 	r := reader{b: p[1:]}
 	hostKey, fb := r.blob(), r.blob()
-	r.blob() // signature, not checked
+	c.hostKey, c.hostSig = hostKey, r.blob() // checked by Login, probes don't need it
 	if r.err != nil {
 		return nil, fmt.Errorf("bad key exchange reply: %w", r.err)
 	}

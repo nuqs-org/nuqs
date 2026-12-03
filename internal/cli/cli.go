@@ -25,6 +25,7 @@ import (
 	"github.com/nuqs-org/nuqs/internal/check"
 	"github.com/nuqs-org/nuqs/internal/diff"
 	"github.com/nuqs-org/nuqs/internal/engine"
+	"github.com/nuqs-org/nuqs/internal/hostinfo"
 	"github.com/nuqs-org/nuqs/internal/model"
 	"github.com/nuqs-org/nuqs/internal/nmap"
 	"github.com/nuqs-org/nuqs/internal/output"
@@ -71,6 +72,9 @@ type App struct {
 	// Set it when Stderr is a terminal. Otherwise progress is a few plain
 	// lines, which read fine in logs and CI.
 	LiveProgress bool
+	// ReadPassword asks for a password without showing it. Nil reads a
+	// line from the terminal with echo off. Tests replace it.
+	ReadPassword func(prompt string) (string, error)
 }
 
 const usage = `Nuqs is a non-overengineered vulnerability assessment tool.
@@ -82,7 +86,7 @@ Usage:
   nuqs show --finding <id> [scan-id]   timeline of one finding across scans
   nuqs delete <id>                     delete a saved scan and its findings
   nuqs diff [--json] <old> [new]       what changed between two saved scans
-  nuqs update [--status]               download known CVEs (NVD, CISA KEV, EPSS) and check old scans again
+  nuqs update [--status] [--use feeds]  download known CVEs (NVD, CISA KEV, EPSS, distro advisories) and check old scans again
   nuqs rematch                         check the newest saved scans against the CVE data again, no scanning
   nuqs serve [flags]                   start the web UI and JSON API server
   nuqs user reset-password <username>  issue a one-time password reset code
@@ -157,6 +161,7 @@ func (a *App) scan(ctx context.Context, args []string) int {
 	nmapPath := fs.String("nmap", "", "path to the nmap binary (default: nmap from PATH)")
 	noSave := fs.Bool("no-save", false, "don't save this scan to the history")
 	failOn := fs.String("fail-on", "", "exit with code 3 if there's a finding at or above this severity: critical, high, medium, low or info")
+	sshUser := fs.String("ssh-user", "", "log in over SSH as this user to check installed packages (asks for the password, or set NUQS_SSH_PASSWORD)")
 	fs.Usage = func() {
 		fmt.Fprintln(a.Stderr, "Usage: nuqs scan [flags] <target>...")
 		fs.PrintDefaults()
@@ -219,6 +224,19 @@ func (a *App) scan(ctx context.Context, args []string) int {
 		return ExitUsage
 	}
 
+	var login *hostinfo.Creds
+	if user := strings.TrimSpace(*sshUser); user != "" {
+		password := os.Getenv("NUQS_SSH_PASSWORD")
+		if password == "" {
+			var err error
+			if password, err = a.readPassword("SSH password for " + user + ": "); err != nil || password == "" {
+				fmt.Fprintln(a.Stderr, "no SSH password given, set NUQS_SSH_PASSWORD or type it when asked")
+				return ExitUsage
+			}
+		}
+		login = &hostinfo.Creds{User: user, Password: password}
+	}
+
 	svc := &tools.Service{
 		Version:   a.Version,
 		NewRunner: func() nmap.Runner { return a.NewRunner(*nmapPath) },
@@ -239,6 +257,7 @@ func (a *App) scan(ctx context.Context, args []string) int {
 		SkipPing: *skipPing,
 		Workers:  *workers,
 		Timeout:  *timeout,
+		Login:    login,
 	}, onEvent)
 	if live != nil {
 		live.finish()
@@ -259,7 +278,7 @@ func (a *App) scan(ctx context.Context, args []string) int {
 		return ExitError
 	}
 	if !*noSave {
-		a.saveScan(ctx, targets, rep, err, scanSettings{Target: strings.Join(specs, ", "), Ports: portSpec, SkipPing: *skipPing, Workers: *workers, Timeout: timeout.String()})
+		a.saveScan(ctx, targets, rep, err, scanSettings{Target: strings.Join(specs, ", "), Ports: portSpec, SkipPing: *skipPing, Workers: *workers, Timeout: timeout.String(), SSHUser: strings.TrimSpace(*sshUser)})
 	}
 	if ctx.Err() != nil {
 		return ExitError
@@ -305,6 +324,7 @@ type scanSettings struct {
 	SkipPing bool   `json:"skip_ping"`
 	Workers  int    `json:"workers"`
 	Timeout  string `json:"timeout"`
+	SSHUser  string `json:"ssh_user,omitempty"` // never the password
 }
 
 // saveScan saves the scan to the history and says what changed since the

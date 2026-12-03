@@ -107,6 +107,26 @@ type Host struct {
 	Address   string    `json:"address"`
 	Hostnames []string  `json:"hostnames,omitempty"`
 	Services  []Service `json:"services,omitempty"`
+	// OS and Packages are filled in when Nuqs logged in to the host over SSH.
+	OS       *OS       `json:"os,omitempty"`
+	Packages []Package `json:"packages,omitempty"`
+}
+
+// OS is the operating system a logged in scan found, from /etc/os-release.
+type OS struct {
+	ID      string `json:"id"`             // like "debian", "ubuntu" or "alpine"
+	Version string `json:"version"`        // like "12" or "22.04"
+	Name    string `json:"name,omitempty"` // like "Debian GNU/Linux 12 (bookworm)"
+}
+
+// Package is one installed package. Source is the source package it was
+// built from, when that's different from Name (Debian and Ubuntu advisories
+// name source packages).
+type Package struct {
+	Name          string `json:"name"`
+	Version       string `json:"version"`
+	Source        string `json:"source,omitempty"`
+	SourceVersion string `json:"source_version,omitempty"`
 }
 
 // Finding is one problem that a check found on a service.

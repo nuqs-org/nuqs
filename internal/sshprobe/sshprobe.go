@@ -1,16 +1,18 @@
 // Package sshprobe talks just enough SSH to answer two questions about a server:
 // which algorithms it offers, and which login methods it allows.
 //
-// It never logs in and never sends a password. Hello only reads what the
-// server says before encryption starts. AuthMethods does a full key exchange
-// and then asks for the "none" login method, which every server answers with
-// the list of methods it accepts.
+// Hello only reads what the server says before encryption starts.
+// AuthMethods does a full key exchange and then asks for the "none" login
+// method, which every server answers with the list of methods it accepts.
+// Neither sends a password, so they don't check the server's host key.
+//
+// Login is for logged in scans: it checks the host key signature, asks the
+// caller whether it trusts that key, and only then sends the username and
+// password. Session.Run runs a command and returns what it printed.
 //
 // It only speaks a small set of algorithms (curve25519 or Diffie-Hellman
 // group 14 for key exchange, aes128-ctr, hmac-sha2-256 or hmac-sha1), which
-// every OpenSSH from the last ten years supports. The server's host key
-// signature isn't verified: we learn nothing secret and send nothing secret,
-// so there's nothing to protect.
+// every OpenSSH from the last ten years supports.
 package sshprobe
 
 import (
@@ -18,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"net"
 	"strings"
@@ -133,9 +136,18 @@ type conn struct {
 	serverBanner string
 	in, out      direction
 	sessionID    []byte
+	// From the key exchange: the server's host key, its signature of the
+	// session ID and the hash the exchange used. Only Login checks them.
+	hostKey, hostSig []byte
+	newHash          func() hash.Hash
 }
 
 func dial(ctx context.Context, addr string) (*conn, error) {
+	return dialLimit(ctx, addr, maxRead)
+}
+
+// dialLimit connects and reads at most limit bytes from the server in total.
+func dialLimit(ctx context.Context, addr string, limit int64) (*conn, error) {
 	var d net.Dialer
 	nc, err := d.DialContext(ctx, "tcp", addr)
 	if err != nil {
@@ -150,7 +162,7 @@ func dial(ctx context.Context, addr string) (*conn, error) {
 	stop := context.AfterFunc(ctx, func() { _ = nc.Close() })
 	return &conn{
 		nc:   nc,
-		r:    bufio.NewReader(io.LimitReader(nc, maxRead)),
+		r:    bufio.NewReader(io.LimitReader(nc, limit)),
 		stop: stop,
 		in:   direction{blockSize: 8},
 		out:  direction{blockSize: 8},

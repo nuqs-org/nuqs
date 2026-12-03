@@ -194,6 +194,7 @@ a.typeCard:hover {transform:translateY(-2px);box-shadow:var(--shadow),0 6px 18px
 .sectionPanes {display:grid;gap:18px}
 .pane {margin:0;padding:18px 20px;border:0;border-radius:var(--radius);background:var(--panel);box-shadow:var(--shadow);display:grid;gap:16px}
 .pane legend {float:left;width:100%;padding:0;margin-bottom:2px;font-size:15px;font-weight:650}
+.paneNote {margin:0;color:var(--sub);font-size:13px;line-height:1.5}
 .js .pane:not(.open) {display:none}
 .field {display:grid;gap:5px;font-size:13px;font-weight:500}
 .field small {font-weight:400}
@@ -350,3 +351,20 @@ dialog .formError {margin-top:10px}
 .cveItem .checkSummary {display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin:0;align-self:start;max-height:calc(3 * 1.45em)}
 .cveItem .cveMeta {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0}
 .pager {display:flex;align-items:center;justify-content:center;gap:12px;margin:16px 0}
+
+/* Vulnerability data page */
+.feedTable td {vertical-align:top}
+.feedUse {width:44px;text-align:center}
+.feedUse input {width:16px;height:16px;margin-top:2px}
+.feedAbout {display:block;margin-top:3px;color:var(--sub);line-height:1.45;max-width:62ch}
+.feedActions {white-space:nowrap;text-align:right}
+.feedActions button + button {margin-left:6px}
+.feedRunning {background:color-mix(in srgb,var(--accent) 7%,transparent)}
+.feedState {display:inline-flex;align-items:center;gap:8px}
+.spinner.small {width:13px;height:13px;border-width:2px}
+.feedOK {color:var(--ok)}
+.feedFail {color:var(--critical);cursor:help}
+.feedButtons {display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px}
+.feedJob {margin-top:22px;padding:16px 18px;border-radius:var(--radius);background:var(--panel);box-shadow:var(--shadow)}
+.feedJob h2 {margin:0 0 8px;font-size:15px}
+.feedLog {margin:0;padding:10px 12px;border-radius:8px;background:var(--field);font:12px/1.5 var(--mono);white-space:pre-wrap;max-height:180px;overflow:auto}

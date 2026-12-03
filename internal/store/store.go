@@ -272,7 +272,15 @@ func saveReport(tx *sql.Tx, id int64, rep *engine.Report) error {
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`INSERT INTO hosts (run_id, address, hostnames) VALUES (?, ?, ?)`, id, h.Address, string(names)); err != nil {
+		var osJSON, pkgJSON []byte
+		if h.OS != nil {
+			osJSON, _ = json.Marshal(h.OS) // plain strings, can't fail
+		}
+		if len(h.Packages) > 0 {
+			pkgJSON, _ = json.Marshal(h.Packages)
+		}
+		if _, err := tx.Exec(`INSERT INTO hosts (run_id, address, hostnames, os, packages) VALUES (?, ?, ?, ?, ?)`,
+			id, h.Address, string(names), string(osJSON), string(pkgJSON)); err != nil {
 			return err
 		}
 		for _, sv := range h.Services {
@@ -376,14 +384,24 @@ func (s *Store) Run(id int64) (Run, error) {
 // loadReport reads the rows back in the order they were saved.
 func (s *Store) loadReport(id int64, rep *engine.Report) error {
 	hosts := map[string]int{} // address to index in rep.Hosts
-	err := s.each(`SELECT address, hostnames FROM hosts WHERE run_id = ? ORDER BY rowid`, id, func(rows *sql.Rows) error {
+	err := s.each(`SELECT address, hostnames, os, packages FROM hosts WHERE run_id = ? ORDER BY rowid`, id, func(rows *sql.Rows) error {
 		var h model.Host
-		var names string
-		if err := rows.Scan(&h.Address, &names); err != nil {
+		var names, osJSON, pkgJSON string
+		if err := rows.Scan(&h.Address, &names, &osJSON, &pkgJSON); err != nil {
 			return err
 		}
 		if err := json.Unmarshal([]byte(names), &h.Hostnames); err != nil {
 			return err
+		}
+		if osJSON != "" {
+			if err := json.Unmarshal([]byte(osJSON), &h.OS); err != nil {
+				return err
+			}
+		}
+		if pkgJSON != "" {
+			if err := json.Unmarshal([]byte(pkgJSON), &h.Packages); err != nil {
+				return err
+			}
 		}
 		hosts[h.Address] = len(rep.Hosts)
 		rep.Hosts = append(rep.Hosts, h)

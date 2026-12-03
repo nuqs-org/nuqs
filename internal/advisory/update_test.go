@@ -39,6 +39,7 @@ type fakeFeeds struct {
 	requests []string // NVD query strings
 	busy     int      // answer this many NVD requests with 429 first
 	down     map[string]bool
+	osv      map[string][]byte // all.zip by OSV ecosystem
 }
 
 func (f *fakeFeeds) handler(t *testing.T) http.Handler {
@@ -65,6 +66,12 @@ func (f *fakeFeeds) handler(t *testing.T) http.Handler {
 		switch {
 		case busy:
 			http.Error(w, "slow down", http.StatusTooManyRequests)
+		case product == "" && f.down["nvd-full"]:
+			http.Error(w, "nope", http.StatusNotFound)
+		case product == "" && q.Get("startIndex") == "0":
+			fmt.Fprint(w, nvdPage(0, 2, cve("CVE-2024-6387", "openbsd:openssh", "9.8")))
+		case product == "":
+			fmt.Fprint(w, nvdPage(1, 2, cve("CVE-2020-0001", "acme:widget", "2.0")))
 		case f.down[product]:
 			http.Error(w, "nope", http.StatusNotFound)
 		case product == "openbsd:openssh" && q.Get("startIndex") == "0":
@@ -78,6 +85,18 @@ func (f *fakeFeeds) handler(t *testing.T) http.Handler {
 		default:
 			fmt.Fprint(w, nvdPage(0, 0))
 		}
+	})
+	mux.HandleFunc("/osv/{eco}/all.zip", func(w http.ResponseWriter, r *http.Request) {
+		if f.osv == nil || f.osv[r.PathValue("eco")] == nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write(f.osv[r.PathValue("eco")])
+	})
+	mux.HandleFunc("/epss-bulk", func(w http.ResponseWriter, r *http.Request) {
+		zw := gzip.NewWriter(w)
+		fmt.Fprint(zw, "#model_version:v2025\ncve,epss,percentile\nCVE-2024-6387,0.9,0.99\nCVE-2020-0001,0.1,0.5\n")
+		zw.Close()
 	})
 	mux.HandleFunc("/kev", func(w http.ResponseWriter, r *http.Request) {
 		if f.down["kev"] {
@@ -108,6 +127,7 @@ func newUpdater(t *testing.T, f *fakeFeeds, dir string, now time.Time) *Updater 
 		Dir: dir, APIKey: "k", Delay: time.Millisecond, Client: srv.Client(),
 		Now:    func() time.Time { return now },
 		NVDURL: srv.URL + "/nvd", KEVURL: srv.URL + "/kev", EPSSURL: srv.URL + "/epss",
+		EPSSBulkURL: srv.URL + "/epss-bulk", OSVURL: srv.URL + "/osv",
 		Log: func(string, ...any) {},
 	}
 }

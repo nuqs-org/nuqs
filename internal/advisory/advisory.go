@@ -46,6 +46,8 @@ type Advisory struct {
 	KEVAdded   string  `json:"kev_added,omitempty"`  // when CISA added it, like "2024-07-01"
 	Ransomware bool    `json:"ransomware,omitempty"` // CISA says ransomware campaigns use it
 	EPSS       float64 `json:"epss,omitempty"`       // chance of exploitation in the next 30 days, 0 to 1
+	// Distro is true for CVEs only a distro feed knows about, not NVD data.
+	Distro bool `json:"distro,omitempty"`
 }
 
 // Affected is one product and the versions of it a CVE affects. Either
@@ -68,7 +70,7 @@ type Source struct {
 
 // DB is the downloaded CVE data. Load it with Load, it's read only after that.
 type DB struct {
-	Sources    map[string]Source    `json:"sources"`  // "nvd", "kev" and "epss"
+	Sources    map[string]Source    `json:"sources"`  // by feed ID, see Feeds
 	Products   map[string]time.Time `json:"products"` // "vendor:product" to when its CVEs were last downloaded
 	Advisories map[string]*Advisory `json:"advisories"`
 

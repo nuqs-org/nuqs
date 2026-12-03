@@ -1,0 +1,7 @@
+<!-- Vulnerability data: pick which feeds Nuqs downloads, like plugin feeds in other scanners. -->
+{{define "content"}}{{with .Data}}
+<section class="page">
+  <div class="pageHead"><h1>Vulnerability data</h1><p>Pick what Nuqs downloads and matches your scans against. Skip what you don't need, the rest updates in the background and saved scans are checked again when it's done.</p></div>
+  {{template "data_feeds.html" .}}
+</section>
+{{end}}{{end}}

@@ -1,0 +1,43 @@
+<!-- The feeds table on the Vulnerability data page. htmx swaps it in after each button and every second while an update runs. -->
+<div id="dataFeeds"{{if .Job.Running}} hx-get="/partials/data" hx-trigger="every 1s" hx-swap="outerHTML"{{end}}>
+  {{if .Error}}<p class="formError" role="alert">{{.Error}}</p>{{end}}
+  <form id="feedForm" hx-post="/data/pick" hx-target="#dataFeeds" hx-swap="outerHTML">
+    <div class="tableCard">
+      <table class="list feedTable">
+        <thead><tr><th class="feedUse">Use</th><th>Data</th><th>Updated</th><th class="num">Entries</th><th class="feedActions"><span class="visuallyHidden">Actions</span></th></tr></thead>
+        <tbody>{{range .Feeds}}
+          <tr{{if eq .State "running"}} class="feedRunning"{{end}}>
+            <td class="feedUse"><input type="checkbox" name="feed" value="{{.ID}}"{{if .Picked}} checked{{end}}{{if or (not $.CanEdit) $.Job.Running}} disabled{{end}} aria-label="Use {{.Name}}"></td>
+            <td><strong>{{.Name}}</strong> <span class="mono small subtle">{{.ID}}</span><small class="feedAbout">{{.About}} <span class="subtle">{{.Size}}.</span></small></td>
+            <td class="small">{{if eq .State "running"}}<span class="feedState"><span class="spinner small" aria-hidden="true"></span>Downloading…</span>
+              {{else if eq .State "waiting"}}<span class="subtle">Waiting…</span>
+              {{else if eq .State "done"}}<span class="feedOK">Updated just now</span>
+              {{else if and .State (ne .State "skipped") (ne .State "waiting")}}<span class="feedFail" title="{{.State}}">Failed, kept the old data</span>
+              {{else if not .Updated.IsZero}}{{clock .Updated}}
+              {{else}}<span class="subtle">Never</span>{{end}}</td>
+            <td class="num mono">{{if .Count}}{{.Count}}{{else}}<span class="subtle">-</span>{{end}}</td>
+            <td class="feedActions">{{if and $.CanEdit (not $.Job.Running)}}
+              <button type="button" class="small" hx-post="/data/update" hx-vals='{"only": "{{.ID}}"}' hx-target="#dataFeeds" hx-swap="outerHTML" title="Download only this one now">Update</button>
+              {{if .Removable}}<button type="button" class="small dangerButton" hx-post="/data/remove" hx-vals='{"remove": "{{.ID}}"}' hx-target="#dataFeeds" hx-swap="outerHTML" hx-confirm="Delete the {{.Name}} data? You can download it again later.">Remove</button>{{end}}
+            {{end}}</td>
+          </tr>{{end}}
+        </tbody>
+      </table>
+    </div>
+    {{if .CanEdit}}<div class="feedButtons">
+      {{if .Job.Running}}<button type="button" class="dangerButton" hx-post="/data/stop" hx-target="#dataFeeds" hx-swap="outerHTML">Stop</button>
+      {{else}}<button type="submit">Save picks</button>
+      <button type="submit" class="primary" hx-post="/data/pick" hx-vals='{"then": "update"}' hx-target="#dataFeeds" hx-swap="outerHTML">Save and update now</button>{{end}}
+      {{if not .HasKey}}<small class="subtle">Tip: start Nuqs with NVD_API_KEY set to download CVEs about 10 times faster.</small>{{end}}
+    </div>{{else}}<p class="small subtle">Only admins can change this.</p>{{end}}
+  </form>
+  {{with .Job}}{{if not .Started.IsZero}}<div class="feedJob" aria-live="polite">
+    <h2>{{if .Running}}Updating…{{else if .Error}}Update didn't finish{{else}}Update done{{end}} <span class="small subtle">started {{clock .Started}}</span></h2>
+    {{if .Running}}<pre class="feedLog">{{range .Log}}{{.}}
+{{end}}</pre>{{end}}
+    {{if .Error}}<p class="formError">{{.Error}}</p>{{end}}
+    {{if and (not .Running) (not .Error)}}<p>{{.Result.CVEs}} CVEs, {{.Result.KEV}} known exploited, {{.Result.EPSS}} with an EPSS score. {{.Result.Added}} new, {{.Result.Changed}} changed, {{.Result.Removed}} removed.
+      {{with .Rematch}}{{if .New}}Retro-scan found {{.New}} new CVEs on {{.Hosts}} hosts in your saved scans.{{else if .Scans}}No new CVEs in your saved scans.{{end}}{{end}}</p>{{end}}
+    {{if .Result.Warnings}}<ul class="errorList">{{range .Result.Warnings}}<li>Couldn't update {{.}}, kept the old data</li>{{end}}</ul>{{end}}
+  </div>{{end}}{{end}}
+</div>

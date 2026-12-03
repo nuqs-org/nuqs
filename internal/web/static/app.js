@@ -318,7 +318,9 @@ if (form) {
           skip_ping: byId("skipPing").checked,
           force: byId("force").checked,
           timeout: byId("timeout").value.trim(),
-          workers: byId("workers").valueAsNumber
+          workers: byId("workers").valueAsNumber,
+          ssh_user: byId("sshUser").value.trim(),
+          ssh_password: byId("sshPassword").value
         }
       });
     } catch (err) {
