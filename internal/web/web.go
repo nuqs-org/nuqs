@@ -331,7 +331,7 @@ type kind struct {
 }
 
 var kinds = []kind{
-	{ID: "discover", Name: "Discover hosts", Desc: "Finds which devices are on the network, without scanning their ports.", Soon: true},
+	{ID: "discover", Name: "Host discovery", Desc: "Finds which devices are on the network, without scanning their ports.", Time: "Usually seconds"},
 	{ID: "quick", Name: "Quick scan", Desc: "The 100 most common ports with lighter version checks.", Time: "Usually under a minute"},
 	{ID: "full", Name: "Full scan", Desc: "The 1,000 most common ports and every check.", Time: "Usually a few minutes"},
 	{ID: "custom", Name: "Custom scan", Desc: "Pick the ports, host discovery and limits yourself."},
@@ -360,6 +360,8 @@ type settingsData struct {
 	ScopeHint           string
 	LocalNetwork        string
 	LocalNetworkAllowed bool
+	PingOnly            bool // Host discovery: no ports, no checks
+	Privileged          bool // Nmap can use ICMP, ARP and UDP
 }
 
 func (h *Handler) settingsPage(w http.ResponseWriter, r *http.Request) {
@@ -376,6 +378,8 @@ func (h *Handler) settingsPage(w http.ResponseWriter, r *http.Request) {
 		SuggestedTarget: suggestedTarget(h.Service.AllowedScope),
 		ScopeHint:       "You can scan this computer (127.0.0.1).",
 		LocalNetwork:    localNetwork(),
+		PingOnly:        id == "discover",
+		Privileged:      h.Service.CanSendRaw(),
 	}
 	if scope := tools.FormatAllowedScope(h.Service.AllowedScope); scope != "" {
 		data.ScopeHint = "You can scan " + scope + "."
@@ -428,6 +432,7 @@ func countOf(rep *engine.Report) sevCounts {
 type hostRow struct {
 	Address   string
 	Hostnames []string
+	Vendor    string // the network card maker, for hosts on the same network
 	Open      int
 	Counts    sevCounts
 }
@@ -656,7 +661,7 @@ func (h *Handler) scanPage(w http.ResponseWriter, r *http.Request) {
 		data.Errors = rep.Errors
 		data.Fixes = groupByFix(rep.Findings, h.Service.Checks())
 		for _, host := range rep.Hosts {
-			row := hostRow{Address: host.Address, Hostnames: host.Hostnames, Open: len(host.Services)}
+			row := hostRow{Address: host.Address, Hostnames: host.Hostnames, Vendor: host.Vendor, Open: len(host.Services)}
 			for _, f := range rep.Findings {
 				if f.Host == host.Address {
 					row.Counts.add(f.Severity)
@@ -710,9 +715,19 @@ func scanDetails(s tools.Scan) []detail {
 	case s.Settings.TopPorts > 0:
 		ports = "Top " + strconv.Itoa(s.Settings.TopPorts)
 	}
-	discovery := "Ping first"
-	if s.Settings.SkipPing {
-		discovery = "Scan every address"
+	mode := s.Settings.Discovery
+	if mode == "" && s.Settings.SkipPing {
+		mode = "off"
+	}
+	discovery := tools.DiscoveryNames[mode]
+	if discovery == "" {
+		discovery = "Ping first" // scans from before discovery could be picked
+	}
+	if s.Settings.UDP {
+		ports += ", plus 20 common UDP ports"
+	}
+	if s.Settings.PingOnly {
+		ports = "None, only finds hosts"
 	}
 	out := []detail{
 		{"Type", s.KindName()},

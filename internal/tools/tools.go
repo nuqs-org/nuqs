@@ -73,9 +73,16 @@ type ScanRequest struct {
 	TopPorts     int    `json:"top_ports,omitempty"`
 	LightVersion bool   `json:"light_version,omitempty"`
 	SkipPing     bool   `json:"skip_ping"`
-	Force        bool   `json:"force"`
-	Workers      int    `json:"workers"`
-	Timeout      string `json:"timeout"`
+	// Discovery is how hosts are found: auto, icmp, arp, tcp or off.
+	// Empty means auto, or off when SkipPing is set.
+	Discovery string `json:"discovery,omitempty"`
+	// UDP also scans the 20 most common UDP ports. Needs root.
+	UDP bool `json:"udp,omitempty"`
+	// PingOnly finds which hosts are up without scanning their ports.
+	PingOnly bool   `json:"ping_only,omitempty"`
+	Force    bool   `json:"force"`
+	Workers  int    `json:"workers"`
+	Timeout  string `json:"timeout"`
 	// SSHUser and SSHPassword turn on a logged in scan. The password is
 	// never saved: Scans.Start clears it before the settings are stored.
 	SSHUser     string `json:"ssh_user,omitempty"`
@@ -89,6 +96,9 @@ type ValidatedScan struct {
 	TopPorts     int
 	LightVersion bool
 	SkipPing     bool
+	Discovery    string
+	UDP          bool
+	PingOnly     bool
 	Workers      int
 	Timeout      time.Duration
 	// Login is the username and password for a logged in scan, nil for none.
@@ -111,6 +121,12 @@ type Service struct {
 	// Collect logs in to one host for a logged in scan. Nil means over SSH,
 	// trusting the host keys in DataDir. Tests replace it.
 	Collect func(ctx context.Context, addr string, c hostinfo.Creds) (*hostinfo.Info, error)
+	// Privileged says Nmap can send raw packets (ICMP, ARP, UDP). Nil
+	// means nmap.Privileged. Tests replace it.
+	Privileged func() bool
+	// LocalNets lists the networks this computer is on, for ARP. Nil
+	// means LocalNetworks. Tests replace it.
+	LocalNets func() []netip.Prefix
 
 	cves    cveCache                // the CVE data, read again only when the file changes
 	distros map[string]*distroCache // distro feeds, the same way
@@ -282,7 +298,7 @@ func (s *Service) ValidateScan(req ScanRequest) (ValidatedScan, error) {
 		if !ok {
 			message := "Enter valid ports such as 22,80,443 or 1-1000."
 			if strings.Contains(strings.ToUpper(ports), "U:") {
-				message = "UDP ports aren't supported yet, use TCP ports like 22,80,443 or 1-1000."
+				message = "Enter TCP ports here, like 22,80,443. Turn on UDP to also scan the common UDP ports."
 			}
 			return ValidatedScan{}, &ValidationError{
 				Message: message,
@@ -315,6 +331,11 @@ func (s *Service) ValidateScan(req ScanRequest) (ValidatedScan, error) {
 		}
 	}
 
+	discovery, err := s.CheckDiscovery(req, targets)
+	if err != nil {
+		return ValidatedScan{}, err
+	}
+
 	var login *hostinfo.Creds
 	user := strings.TrimSpace(req.SSHUser)
 	switch {
@@ -335,7 +356,10 @@ func (s *Service) ValidateScan(req ScanRequest) (ValidatedScan, error) {
 		Ports:        ports,
 		TopPorts:     topPorts,
 		LightVersion: req.LightVersion,
-		SkipPing:     req.SkipPing,
+		SkipPing:     discovery == nmap.DiscoveryOff,
+		Discovery:    discovery,
+		UDP:          req.UDP && !req.PingOnly,
+		PingOnly:     req.PingOnly,
 		Workers:      workers,
 		Timeout:      timeout,
 	}, nil
@@ -364,6 +388,10 @@ func (s *Service) RunValidated(ctx context.Context, scan ValidatedScan, onEvent 
 				TopPorts:     scan.TopPorts,
 				LightVersion: scan.LightVersion,
 				SkipPing:     scan.SkipPing,
+				Discovery:    scan.Discovery,
+				Privileged:   s.privileged(),
+				UDPPorts:     udpPorts(scan.UDP),
+				PingOnly:     scan.PingOnly,
 			},
 		}},
 		Checks:       s.Checks(),
@@ -446,10 +474,12 @@ func FriendlyError(err error) string {
 		strings.Contains(lower, "no such file or directory") {
 		return fmt.Sprintf("Nmap isn't installed or couldn't be found. %s, or pass --nmap /path/to/nmap.", NmapInstallHint())
 	}
+	if strings.Contains(lower, "requires root") || strings.Contains(lower, "dnet: failed to open device") {
+		return "This scan " + needsRoot + ". Or pick Auto discovery and turn off UDP."
+	}
 	if errors.Is(err, os.ErrPermission) ||
 		strings.Contains(lower, "permission denied") ||
-		strings.Contains(lower, "operation not permitted") ||
-		strings.Contains(lower, "requires root") {
+		strings.Contains(lower, "operation not permitted") {
 		return "Permission denied while running Nmap. Make sure the nmap binary is executable and you have permission to scan this target."
 	}
 	if strings.Contains(lower, "failed to resolve") {
@@ -464,7 +494,7 @@ func FriendlyError(err error) string {
 
 // NormalizePorts validates and strips spaces from comma-separated TCP port
 // numbers and ranges like "22, 80, 443" or "1-1000" so Nmap receives a clean -p value.
-// UDP selectors are rejected because Nuqs currently runs TCP connect scans only.
+// UDP selectors are rejected here, UDP has its own setting.
 func NormalizePorts(spec string) (string, bool) {
 	if strings.HasPrefix(spec, "-") {
 		return "", false

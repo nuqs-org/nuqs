@@ -58,11 +58,11 @@
         {{if .Hosts}}<table class="list">
           <thead><tr><th>Host</th><th>Open ports</th><th class="wide">Findings</th></tr></thead>
           <tbody>{{$id := .ID}}{{range .Hosts}}<tr class="rowLink">
-            <td><a href="/scans/{{$id}}/hosts/{{.Address}}"><strong class="mono">{{.Address}}</strong></a>{{if .Hostnames}}<small>{{join .Hostnames ", "}}</small>{{end}}</td>
+            <td><a href="/scans/{{$id}}/hosts/{{.Address}}"><strong class="mono">{{.Address}}</strong></a>{{if .Hostnames}}<small>{{join .Hostnames ", "}}</small>{{end}}{{if .Vendor}}<small>{{.Vendor}}</small>{{end}}</td>
             <td>{{.Open}}</td>
             <td>{{template "sevbar" .Counts}}</td>
           </tr>{{end}}</tbody>
-        </table>{{else}}<p class="emptyRow">No hosts answered. If they block ping, turn on "Scan hosts even if they don't answer ping" under Discovery.</p>{{end}}
+        </table>{{else}}<p class="emptyRow">No hosts answered. If they block ping, set Host discovery to "Scan every address" under Discovery.</p>{{end}}
       </div>
       {{else if eq .Tab "fixes"}}
       <div class="tableCard">

@@ -20,7 +20,7 @@ import (
 
 func TestArgs(t *testing.T) {
 	got := Args([]string{"10.0.0.1", "example.com"}, Options{})
-	want := []string{"-sT", "-sV", "--open", "-T4", "--stats-every", "2s", "-oX", "-", "--", "10.0.0.1", "example.com"}
+	want := []string{"-sT", "-sV", "--open", "-T4", "--stats-every", "2s", "-oX", "-", "-PS22,80,443,445,3389", "--", "10.0.0.1", "example.com"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Args = %q\nwant  %q", got, want)
 	}
@@ -70,6 +70,8 @@ func TestParseFixture(t *testing.T) {
 		{
 			Address:   "192.168.1.1",
 			Hostnames: []string{"router.lan"},
+			MAC:       "AA:BB:CC:DD:EE:FF",
+			Vendor:    "Example",
 			Services: []model.Service{
 				{Port: 22, Protocol: "tcp", Name: "ssh", Product: "Dropbear sshd", Version: "2020.81", CPE: "cpe:/a:matt_johnston:dropbear_ssh_server:2020.81"},
 				{Port: 23, Protocol: "tcp", Name: "telnet", Product: "BusyBox telnetd"},

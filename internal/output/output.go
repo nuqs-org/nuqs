@@ -28,6 +28,19 @@ func Text(w io.Writer, r *engine.Report) error {
 	p.f("Scanned %s in %s\n", strings.Join(r.Targets, ", "), r.Finished.Sub(r.Started).Round(100*time.Millisecond))
 	p.f("Hosts up: %d, open services: %d\n\n", len(r.Hosts), countServices(r))
 
+	// A ping only scan has hosts and nothing else, so list them.
+	if countServices(r) == 0 && len(r.Hosts) > 0 {
+		tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+		fmt.Fprintln(tw, "  HOST\tNAME\tMAC\tVENDOR")
+		for _, h := range r.Hosts {
+			fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\n", h.Address, or(strings.Join(h.Hostnames, ", ")), or(h.MAC), or(h.Vendor))
+		}
+		if err := tw.Flush(); err != nil {
+			return err
+		}
+		p.f("\n")
+	}
+
 	if len(r.Findings) == 0 {
 		p.f("No findings.\n")
 	} else {
@@ -67,6 +80,14 @@ func Text(w io.Writer, r *engine.Report) error {
 		}
 	}
 	return p.err
+}
+
+// or is s, or "-" when it's empty.
+func or(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
 }
 
 // printer remembers the first write error so we don't check every line.

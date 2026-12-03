@@ -102,6 +102,10 @@ var migrations = []string{
 	// 4: what a logged in scan found on each host, both as JSON.
 	`ALTER TABLE hosts ADD COLUMN os TEXT NOT NULL DEFAULT '';
 	ALTER TABLE hosts ADD COLUMN packages TEXT NOT NULL DEFAULT '';`,
+
+	// 5: the MAC address and vendor of hosts on the same network.
+	`ALTER TABLE hosts ADD COLUMN mac TEXT NOT NULL DEFAULT '';
+	ALTER TABLE hosts ADD COLUMN vendor TEXT NOT NULL DEFAULT '';`,
 }
 
 // migrate runs the migrations this database hasn't had yet, each in its own

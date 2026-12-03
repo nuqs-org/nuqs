@@ -28,6 +28,12 @@ func good(id string) stub {
 	}}
 }
 
+func TestAppliesSkipsUDP(t *testing.T) {
+	if Applies(Info{}, model.Service{Port: 53, Protocol: "udp", Name: "domain"}) {
+		t.Error("checks talk TCP, they must not run on UDP services")
+	}
+}
+
 func TestApplies(t *testing.T) {
 	http80 := model.Service{Port: 80, Protocol: "tcp", Name: "http"}
 	http8080 := model.Service{Port: 8080, Protocol: "tcp", Name: "HTTP"}

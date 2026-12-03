@@ -39,7 +39,10 @@ Flags can go before or after the targets.
 | Flag | What it does |
 |---|---|
 | `-p 22,80,443` | Scan only these ports (default is Nmap's top 1000) |
-| `-Pn` | Scan hosts even if they don't answer ping |
+| `-Pn` | Scan hosts even if they don't answer ping, same as `--discovery off` |
+| `--discovery auto` | How to find hosts: `auto`, `icmp`, `arp`, `tcp` or `off` |
+| `--udp` | Also scan the 20 most common UDP ports (needs root) |
+| `--ping-only` | Only find which hosts are up, don't scan ports |
 | `--json` | Print the report as JSON instead of text |
 | `--workers 10` | How many checks run at the same time |
 | `--timeout 30s` | Max time for one check |
@@ -133,6 +136,23 @@ To see a lot of CVEs at once, `lab/cve/docker-compose.yml` runs old Apache, ngin
 | `osv-debian`, `osv-ubuntu`, `osv-alpine`, `osv-rocky`, `osv-alma` | Distro package advisories from [OSV](https://osv.dev), for logged in scans |
 
 In the web UI the same thing is on **Vulnerability data** in the sidebar: tick what you want, **Save and update now**, and each feed shows its progress. Every row has its own **Update** button, and distro feeds have **Remove**. With accounts, only admins can change it.
+
+### Finding hosts
+
+Before scanning ports Nmap checks which addresses have a device on them. **Auto** is right almost always:
+
+- On your own network it uses ARP. Every device has to answer ARP to talk at all, so it finds even ones whose firewall blocks ping. ARP can't cross a router, so it only works there.
+- On other networks it sends ICMP pings and TCP pings to ports 22, 80, 443, 445 and 3389, since Windows blocks ICMP by default.
+
+ICMP, ARP and UDP send raw packets, which needs root. Run `sudo nuqs serve` or `sudo nuqs scan` to use them. Without root, Auto pings with TCP only and the other choices are greyed out. Under sudo Nuqs keeps its scans in root's folder, so keep one or the other.
+
+Pick **Scan every address** (`-Pn`) when you know a host is there but it answers nothing, it's slower on big ranges.
+
+The **Host discovery** scan only does this step, so it takes seconds and lists each device. On your own network it also shows the MAC address and who made the network card, like "Raspberry Pi" or "TP-Link".
+
+### UDP
+
+DNS, SNMP, NTP and others run on UDP. Turn on UDP under Discovery (`--udp`) to also scan the 20 most common UDP ports. UDP is slow to scan, a closed port just says nothing, so it's only those 20. Checks talk TCP, so UDP services get CVE matching only.
 
 ### Logged in scans
 

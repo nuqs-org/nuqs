@@ -107,6 +107,10 @@ type Host struct {
 	Address   string    `json:"address"`
 	Hostnames []string  `json:"hostnames,omitempty"`
 	Services  []Service `json:"services,omitempty"`
+	// MAC and Vendor are known for hosts on the same network as the
+	// scanner, like "B8:27:EB:12:34:56" and "Raspberry Pi Foundation".
+	MAC    string `json:"mac,omitempty"`
+	Vendor string `json:"vendor,omitempty"`
 	// OS and Packages are filled in when Nuqs logged in to the host over SSH.
 	OS       *OS       `json:"os,omitempty"`
 	Packages []Package `json:"packages,omitempty"`

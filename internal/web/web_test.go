@@ -84,6 +84,7 @@ func newTestWeb(t *testing.T, r nmap.Runner) *Handler {
 		Checks:       func() []check.Check { return []check.Check{telnet.Check{}, brokenCheck{}} },
 		EnforceScope: true,
 		MaxWorkers:   128,
+		Privileged:   func() bool { return false },
 	}
 	scans := &tools.Scans{Service: svc}
 	t.Cleanup(scans.StopAll)
@@ -157,11 +158,8 @@ func TestEmptyPages(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("/scans/new: %d", code)
 	}
-	mustContain(t, "gallery", body, "Discovery", "Vulnerabilities", `aria-disabled="true"`, "Coming soon",
+	mustContain(t, "gallery", body, "Discovery", "Vulnerabilities", `href="/scans/new/discover"`,
 		`href="/scans/new/quick"`, `href="/scans/new/full"`, `href="/scans/new/custom"`)
-	if strings.Contains(body, `href="/scans/new/discover"`) {
-		t.Error("discover isn't ready, it must not be a link")
-	}
 
 	code, body = get(t, h, "/checks")
 	if code != http.StatusOK {
@@ -224,10 +222,17 @@ func TestSettingsPage(t *testing.T) {
 	_, body = get(t, h, "/scans/new/custom")
 	mustContain(t, "custom settings", body, "New custom scan", `data-kind="custom"`)
 
-	for _, path := range []string{"/scans/new/discover", "/scans/new/nope"} {
-		if code, _ := get(t, h, path); code != http.StatusNotFound {
-			t.Errorf("%s: %d, want 404", path, code)
+	_, body = get(t, h, "/scans/new/discover")
+	mustContain(t, "discover settings", body, `data-kind="discover"`, `id="discovery"`, "Start it with sudo")
+	for _, hidden := range []string{`id="portPreset"`, `id="sshUser"`, `id="udp"`, `value="off"`} {
+		if strings.Contains(body, hidden) {
+			t.Errorf("discover settings shouldn't have %s", hidden)
 		}
+	}
+	_, body = get(t, h, "/scans/new/full")
+	mustContain(t, "full settings", body, `id="udp" disabled`, `value="icmp" disabled`, `value="off"`)
+	if code, _ := get(t, h, "/scans/new/nope"); code != http.StatusNotFound {
+		t.Errorf("/scans/new/nope: %d, want 404", code)
 	}
 }
 
