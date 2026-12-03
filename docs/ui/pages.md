@@ -31,10 +31,10 @@ The home page, like the scan list in other scanners:
 
 Two steps, the usual scanner flow:
 
-1. **Pick a scan type** from cards grouped into Discovery and Vulnerabilities: Discover hosts (coming with the discover work), Quick, Full and Custom
+1. **Pick a scan type** from cards grouped into Discovery and Vulnerabilities: Host discovery (only finds which devices are up), Quick, Full and Custom
 2. **Settings** for that type, in sections on the left like System Settings:
    - **Basic:** name, description and targets, with a live address count, a **Use my network** button, and a check before scans over 1,024 addresses
-   - **Discovery:** port presets in plain words, ping or not, faster service detection
+   - **Discovery:** port presets in plain words, UDP, faster service detection, and how to find hosts (Auto, ICMP, ARP, TCP or every address)
    - **Advanced:** check timeout and checks at once
    - **Launch** and **Cancel** in the toolbar. Changing a setting keeps the type and adds a **modified** tag
 - If the target isn't in the allowed list, it says so before the scan starts, not after

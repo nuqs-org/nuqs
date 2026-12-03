@@ -47,7 +47,7 @@ var ErrRunning = errors.New("can't delete a scan that is still running, stop it 
 type NewScan struct {
 	Name        string      `json:"name"`
 	Description string      `json:"description"`
-	Kind        string      `json:"kind"` // quick, full or custom
+	Kind        string      `json:"kind"` // discover, quick, full or custom
 	Settings    ScanRequest `json:"settings"`
 	// StartedBy records the authenticated username that launched the scan.
 	// Ignored in JSON so API clients cannot spoof another user.
@@ -92,6 +92,8 @@ func (s Scan) KindName() string {
 		return "Quick scan"
 	case "full":
 		return "Full scan"
+	case "discover":
+		return "Host discovery"
 	case "cli":
 		return "Command line scan"
 	default:
@@ -148,11 +150,16 @@ func (m *Scans) Start(in NewScan) (Scan, error) {
 	if err != nil {
 		return Scan{}, err
 	}
-	in.Settings.SSHPassword = "" // valid.Login has it, the saved settings never do
+	in.Settings.SSHPassword = ""            // valid.Login has it, the saved settings never do
+	in.Settings.Discovery = valid.Discovery // so the details say what ran
 	switch in.Kind {
 	case "quick", "full", "custom":
+	case "discover":
+		if !in.Settings.PingOnly {
+			return Scan{}, &ValidationError{Message: "Host discovery only pings, set ping_only too."}
+		}
 	default:
-		return Scan{}, &ValidationError{Message: "Pick a scan type: quick, full or custom."}
+		return Scan{}, &ValidationError{Message: "Pick a scan type: discover, quick, full or custom."}
 	}
 	name := strings.TrimSpace(in.Name)
 	if name == "" {
@@ -192,6 +199,9 @@ func (m *Scans) Start(in NewScan) (Scan, error) {
 		changed: make(chan struct{}),
 	}
 	e.tracker = progress.New(e.scan.Started)
+	if valid.PingOnly {
+		e.tracker = progress.NewPingOnly(e.scan.Started)
+	}
 	m.list = append([]*entry{e}, m.list...)
 	m.trim()
 	go m.run(ctx, e, valid)

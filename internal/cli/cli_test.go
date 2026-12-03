@@ -58,8 +58,9 @@ func newApp(t *testing.T, r *fakeRunner) (*App, *bytes.Buffer, *bytes.Buffer) {
 			r.path = path
 			return r
 		},
-		Checks:  func() []check.Check { return []check.Check{telnet.Check{}} },
-		DataDir: t.TempDir(), // never the real history
+		Checks:     func() []check.Check { return []check.Check{telnet.Check{}} },
+		DataDir:    t.TempDir(), // never the real history
+		Privileged: func() bool { return false },
 	}, &out, &errOut
 }
 
@@ -143,7 +144,7 @@ func TestScanRejectsUDPPorts(t *testing.T) {
 	if code := app.Run(context.Background(), []string{"scan", "127.0.0.1", "-p", "U:53"}); code != ExitUsage {
 		t.Fatalf("exit = %d, want %d", code, ExitUsage)
 	}
-	if !strings.Contains(errOut.String(), "UDP ports aren't supported yet") {
+	if !strings.Contains(errOut.String(), "add --udp") {
 		t.Fatalf("stderr = %q", errOut.String())
 	}
 }

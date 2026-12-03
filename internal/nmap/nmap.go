@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -32,12 +33,79 @@ type Options struct {
 	// LightVersion uses faster, lighter version detection (--version-light).
 	LightVersion bool
 	// SkipPing scans hosts even if they don't answer ping (Nmap's -Pn).
+	// It's the same as Discovery "off".
 	SkipPing bool
+	// Discovery is how Nmap finds which hosts are up, one of the Discovery
+	// constants. Empty means DiscoveryAuto.
+	Discovery string
+	// Privileged says Nmap runs as root (or admin), so it can send raw
+	// ICMP, ARP and UDP packets. Without it Nmap can only open TCP
+	// connections, so Auto pings with TCP.
+	Privileged bool
+	// UDPPorts also scans these UDP ports, like "53,161". Needs Privileged.
+	UDPPorts string
+	// PingOnly only finds which hosts are up, without scanning ports (-sn).
+	PingOnly bool
+}
+
+// How Nmap finds hosts that are up.
+const (
+	// DiscoveryAuto lets Nmap use ARP for hosts on the same network, and
+	// ICMP and TCP pings for the rest. Without root it's TCP pings only.
+	DiscoveryAuto = "auto"
+	DiscoveryICMP = "icmp" // ICMP echo and timestamp, never ARP
+	DiscoveryARP  = "arp"  // ARP, only works on the same network
+	DiscoveryTCP  = "tcp"  // TCP pings to common ports
+	DiscoveryOff  = "off"  // treat every address as up (-Pn)
+)
+
+// pingPorts are the TCP ports pinged to find hosts. 22 for Linux, 445 and
+// 3389 for Windows, which blocks ICMP by default, and the web ports.
+const pingPorts = "22,80,443,445,3389"
+
+// CommonUDPPorts are the 20 UDP ports most often open, from Nmap's own
+// list. UDP is slow to scan, so we scan these instead of 1,000.
+const CommonUDPPorts = "53,67,68,69,123,135,137,138,139,161,162,445,500,514,520,631,1434,1900,4500,49152"
+
+// discoveryArgs are the host discovery flags for opt.
+func discoveryArgs(opt Options) []string {
+	mode := opt.Discovery
+	if opt.SkipPing {
+		mode = DiscoveryOff
+	}
+	switch mode {
+	case DiscoveryOff:
+		return []string{"-Pn"}
+	case DiscoveryICMP:
+		return []string{"-PE", "-PP", "--disable-arp-ping"}
+	case DiscoveryARP:
+		return []string{"-PR"}
+	case DiscoveryTCP:
+		if opt.Privileged {
+			return []string{"-PS" + pingPorts, "-PA80,443", "--disable-arp-ping"}
+		}
+		return []string{"-PS" + pingPorts}
+	default:
+		// Nmap uses ARP on its own for hosts on the same network.
+		if opt.Privileged {
+			return []string{"-PE", "-PP", "-PS" + pingPorts, "-PA80,443"}
+		}
+		return []string{"-PS" + pingPorts}
+	}
 }
 
 // Args builds the Nmap arguments for the given targets.
 // Targets must already be validated by the target package.
 func Args(targets []string, opt Options) []string {
+	if opt.PingOnly {
+		// nbstat asks each host for its NetBIOS name, so Windows PCs and
+		// file servers get a name even when DNS has none. A host that never
+		// answers costs 10s at most.
+		args := []string{"-sn", "--script", "nbstat", "--script-timeout", "10s", "-T4", "--stats-every", "2s", "-oX", "-"}
+		args = append(args, discoveryArgs(opt)...)
+		args = append(args, "--")
+		return append(args, targets...)
+	}
 	args := []string{
 		"-sT",                 // TCP connect scan, works without root
 		"-sV",                 // detect service names and versions
@@ -49,14 +117,27 @@ func Args(targets []string, opt Options) []string {
 	if opt.LightVersion {
 		args = append(args, "--version-light")
 	}
-	if opt.Ports != "" {
+	switch {
+	case opt.UDPPorts != "":
+		// -p takes both lists. With --top-ports Nmap picks the most common
+		// TCP ports and keeps the UDP ports we listed.
+		args = append(args, "-sU")
+		tcp := opt.Ports
+		if tcp == "" {
+			tcp = "1-65535"
+			top := opt.TopPorts
+			if top <= 0 {
+				top = 1000
+			}
+			args = append(args, "--top-ports", strconv.Itoa(top))
+		}
+		args = append(args, "-p", "T:"+strings.TrimPrefix(tcp, "T:")+",U:"+opt.UDPPorts)
+	case opt.Ports != "":
 		args = append(args, "-p", opt.Ports)
-	} else if opt.TopPorts > 0 {
+	case opt.TopPorts > 0:
 		args = append(args, "--top-ports", strconv.Itoa(opt.TopPorts))
 	}
-	if opt.SkipPing {
-		args = append(args, "-Pn")
-	}
+	args = append(args, discoveryArgs(opt)...)
 	args = append(args, "--")
 	return append(args, targets...)
 }
@@ -179,8 +260,9 @@ type xmlHost struct {
 		State string `xml:"state,attr"`
 	} `xml:"status"`
 	Addresses []struct {
-		Addr string `xml:"addr,attr"`
-		Type string `xml:"addrtype,attr"`
+		Addr   string `xml:"addr,attr"`
+		Type   string `xml:"addrtype,attr"`
+		Vendor string `xml:"vendor,attr"` // only on MAC addresses
 	} `xml:"address"`
 	Hostnames []struct {
 		Name string `xml:"name,attr"`
@@ -200,6 +282,29 @@ type xmlHost struct {
 			CPEs    []string `xml:"cpe"`         // like "cpe:/a:openbsd:openssh:9.6p1"
 		} `xml:"service"`
 	} `xml:"ports>port"`
+	Scripts []struct {
+		ID     string `xml:"id,attr"`
+		Output string `xml:"output,attr"`
+	} `xml:"hostscript>script"`
+}
+
+// netbiosName reads the name from nbstat's output, like
+// "NetBIOS name: DESKTOP-1, NetBIOS user: <unknown>, NetBIOS MAC: ...".
+func netbiosName(xh xmlHost) string {
+	for _, s := range xh.Scripts {
+		if s.ID != "nbstat" {
+			continue
+		}
+		_, rest, ok := strings.Cut(s.Output, "NetBIOS name: ")
+		if !ok {
+			continue
+		}
+		name, _, _ := strings.Cut(rest, ",")
+		if name = strings.TrimSpace(name); name != "" && name != "<unknown>" {
+			return name
+		}
+	}
+	return ""
 }
 
 // Parse reads Nmap XML and returns hosts that are up, with their open ports.
@@ -265,10 +370,21 @@ func toHost(xh xmlHost) (h model.Host, up bool, err error) {
 	if h.Address == "" {
 		return h, false, nil
 	}
+	for _, a := range xh.Addresses {
+		if a.Type == "mac" {
+			h.MAC, h.Vendor = a.Addr, a.Vendor
+		}
+	}
 	for _, hn := range xh.Hostnames {
 		if hn.Name != "" {
 			h.Hostnames = append(h.Hostnames, hn.Name)
 		}
+	}
+	if nb := netbiosName(xh); nb != "" && !slices.ContainsFunc(h.Hostnames, func(n string) bool {
+		short, _, _ := strings.Cut(n, ".")
+		return strings.EqualFold(short, nb)
+	}) {
+		h.Hostnames = append(h.Hostnames, nb)
 	}
 	for _, p := range xh.Ports {
 		if p.State.State != "open" {

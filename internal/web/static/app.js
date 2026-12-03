@@ -226,7 +226,10 @@ if (form) {
   const fromHash = location.hash.slice(1);
   showSection(links.some(l => l.dataset.section === fromHash) ? fromHash : form.dataset.open);
 
+  // Host discovery has no ports, service or login settings.
+  const pingOnly = form.dataset.kind === "discover";
   function toggleCustomPorts() {
+    if (pingOnly) return;
     const custom = byId("portPreset").value === "custom";
     byId("customPortsWrap").hidden = !custom;
     byId("ports").required = custom;
@@ -260,7 +263,7 @@ if (form) {
   }
 
   // The scan type keeps its name, changing one of its settings only adds a "modified" tag.
-  const tracked = ["portPreset", "ports", "skipPing", "lightVersion", "timeout", "workers"];
+  const tracked = ["portPreset", "ports", "udp", "lightVersion", "hostDiscovery", "timeout", "workers"].filter(byId);
   const valueOf = id => byId(id).type === "checkbox" ? byId(id).checked : byId(id).value.trim();
   const defaults = Object.fromEntries(tracked.map(id => [id, valueOf(id)]));
   function updateModified() {
@@ -299,8 +302,10 @@ if (form) {
       invalid.reportValidity();
       return;
     }
-    const preset = byId("portPreset").value;
+    const preset = pingOnly ? "top1000" : byId("portPreset").value;
     const ports = preset === "custom" ? {ports: byId("ports").value.trim(), top_ports: 0} : portSettings[preset];
+    const checked = id => Boolean(byId(id) && byId(id).checked);
+    const text = id => byId(id) ? byId(id).value.trim() : "";
     const launch = byId("launch");
     launch.disabled = true;
     launch.textContent = "Launching…";
@@ -314,13 +319,16 @@ if (form) {
           target: byId("target").value.trim(),
           ports: ports.ports,
           top_ports: ports.top_ports,
-          light_version: byId("lightVersion").checked,
-          skip_ping: byId("skipPing").checked,
+          light_version: checked("lightVersion"),
+          skip_ping: byId("hostDiscovery").value === "off",
+          discovery: byId("hostDiscovery").value,
+          udp: checked("udp"),
+          ping_only: pingOnly,
           force: byId("force").checked,
           timeout: byId("timeout").value.trim(),
           workers: byId("workers").valueAsNumber,
-          ssh_user: byId("sshUser").value.trim(),
-          ssh_password: byId("sshPassword").value
+          ssh_user: text("sshUser"),
+          ssh_password: byId("sshPassword") ? byId("sshPassword").value : ""
         }
       });
     } catch (err) {

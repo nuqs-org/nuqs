@@ -61,6 +61,7 @@ func newTestService(r nmap.Runner) *Service {
 		EnforceScope: true,
 		MaxWorkers:   128,
 		StartedAt:    time.Now().Add(-5 * time.Second),
+		Privileged:   func() bool { return false },
 	}
 }
 
@@ -200,7 +201,7 @@ func TestValidateScan(t *testing.T) {
 func TestValidateScanRejectsUDPPorts(t *testing.T) {
 	svc := newTestService(&fakeRunner{})
 	_, err := svc.ValidateScan(ScanRequest{Target: "127.0.0.1", Ports: "22,U:53"})
-	if err == nil || !strings.Contains(err.Error(), "UDP ports aren't supported") {
+	if err == nil || !strings.Contains(err.Error(), "Turn on UDP") {
 		t.Fatalf("expected clear UDP-port error, got %v", err)
 	}
 }
@@ -260,6 +261,10 @@ func TestAllowedScope(t *testing.T) {
 	}
 	if TargetAllowed("10.0.0.6", allowed) || TargetAllowed("192.168.0.0/16", allowed) || TargetAllowed("example.com", allowed) {
 		t.Fatal("expected out-of-scope targets to be rejected")
+	}
+	// This computer stays allowed when --allow adds networks, so the lab still works.
+	if !TargetAllowed("127.0.0.1", allowed) || !TargetAllowed("127.0.0.0/24", allowed) || TargetAllowed("0.0.0.0/0", allowed) {
+		t.Fatal("loopback must stay allowed next to --allow, and nothing more")
 	}
 
 	if _, err := ParseAllowedScope("not-an-ip"); err == nil {

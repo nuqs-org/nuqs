@@ -11,7 +11,7 @@
     <nav class="sections" aria-label="Settings">
       <a href="#basic" data-section="basic">Basic</a>
       <a href="#discovery" data-section="discovery">Discovery</a>
-      <a href="#credentials" data-section="credentials">Credentials</a>
+      {{if not .PingOnly}}<a href="#credentials" data-section="credentials">Credentials</a>{{end}}
       <a href="#advanced" data-section="advanced">Advanced</a>
     </nav>
     <div class="sectionPanes">
@@ -26,7 +26,7 @@
         </label>
         <div class="field">
           <label for="target">Targets</label>
-          <input id="target" required placeholder="{{.SuggestedTarget}}" autocomplete="off" spellcheck="false" aria-describedby="targetInfo scope">
+          <input id="target" required value="{{.Target}}" placeholder="{{.SuggestedTarget}}" autocomplete="off" spellcheck="false" aria-describedby="targetInfo scope">
           <p id="targetInfo" class="targetInfo" aria-live="polite"></p>
           <small id="scope">An IP, a range like 10.0.0.1-20, a network like 10.0.0.0/24 or a hostname. {{.ScopeHint}}</small>
           {{if .LocalNetwork}}{{if .LocalNetworkAllowed}}<button type="button" id="useNetwork" class="linkButton" data-network="{{.LocalNetwork}}">Use my network ({{.LocalNetwork}})</button>{{else}}<small class="networkHint">To scan your network, start Nuqs with <code>nuqs serve --allow {{.LocalNetwork}}</code></small>{{end}}{{end}}
@@ -38,7 +38,7 @@
       </fieldset>
       <fieldset class="pane" id="discovery">
         <legend>Discovery</legend>
-        <label class="field">Ports
+        {{if not .PingOnly}}<label class="field">Ports
           <select id="portPreset">
             <option value="top1000"{{if eq .PortPreset "top1000"}} selected{{end}}>The 1,000 most common ports</option>
             <option value="top100"{{if eq .PortPreset "top100"}} selected{{end}}>The 100 most common ports (faster)</option>
@@ -51,15 +51,25 @@
           <input id="ports" placeholder="22,80,443 or 1-1000" autocomplete="off">
         </label>
         <label class="check">
-          <input type="checkbox" id="skipPing">
-          <span><strong>Scan hosts even if they don't answer ping</strong><small>Finds hosts behind firewalls that block ping, but it's slower.</small></span>
+          <input type="checkbox" id="udp"{{if not .Privileged}} disabled{{end}}>
+          <span><strong>Also scan the 20 most common UDP ports</strong><small>Finds DNS, SNMP, NTP and the like. UDP is slow, so it's only these 20.{{if not .Privileged}} Needs Nuqs to run with sudo.{{end}}</small></span>
         </label>
         <label class="check">
           <input type="checkbox" id="lightVersion"{{if .LightVersion}} checked{{end}}>
           <span><strong>Faster service detection</strong><small>Tries fewer ways to name each service, so some versions may be missed.</small></span>
+        </label>{{end}}
+        <label class="field">Host discovery
+          <select id="hostDiscovery">
+            <option value="auto" selected>Auto (recommended)</option>
+            <option value="icmp"{{if not .Privileged}} disabled{{end}}>ICMP ping</option>
+            <option value="arp"{{if not .Privileged}} disabled{{end}}>ARP, only your own network</option>
+            <option value="tcp">TCP ping</option>
+            {{if not .PingOnly}}<option value="off">Scan every address, even if it doesn't answer</option>{{end}}
+          </select>
+          <small>{{if .Privileged}}Auto uses ARP for devices on your network, since that finds even ones that block ping, and ICMP and TCP pings for the rest.{{else}}Nuqs isn't running as root, so Auto pings with TCP. Start it with sudo to use ICMP, ARP and UDP.{{end}}</small>
         </label>
       </fieldset>
-      <fieldset class="pane" id="credentials">
+      {{if not .PingOnly}}<fieldset class="pane" id="credentials">
         <legend>Credentials</legend>
         <p class="paneNote">Optional. With a username and password Nuqs logs in to each host over SSH and reads its installed packages, so it finds what Nmap can't see from outside. It only reads, and doesn't need root.</p>
         <label class="field">SSH username
@@ -70,7 +80,7 @@
           <small>Only used for this scan and never saved, so enter it again next time. Nuqs remembers each host's SSH key and won't send the password if it changes.</small>
         </label>
         <p class="small">Matching packages needs the data for that OS, like Debian packages. Pick it in <a href="/data">Vulnerability data</a>.</p>
-      </fieldset>
+      </fieldset>{{end}}
       <fieldset class="pane" id="advanced">
         <legend>Advanced</legend>
         <label class="field">Check timeout

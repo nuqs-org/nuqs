@@ -24,7 +24,7 @@
       <div class="progressBar" role="progressbar" aria-label="Scan progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{whole .Percent}}" id="progressBar"><i id="progressFill" style="width:{{whole .Percent}}%"></i></div>
       <p class="progressNumbers"><span id="percentText">{{whole .Percent}}%</span> · <span id="remaining">{{if .Remaining}}{{.Remaining}}{{else}}working out the time left{{end}}</span> · <span id="elapsed" class="mono">{{duration .Elapsed.Seconds}}</span> so far · <span id="hostsFound">{{.HostsFound}} hosts found</span></p>
       <p class="liveActivity" id="liveActivity" aria-live="polite">Starting the scan…</p>
-      <p class="liveStats"><span id="liveChecks">0 checks complete</span> · <span id="liveFindings">0 findings</span></p>
+      {{if not .Settings.PingOnly}}<p class="liveStats"><span id="liveChecks">0 checks complete</span> · <span id="liveFindings">0 findings</span></p>{{end}}
       <div id="liveHosts" class="liveHosts" aria-live="polite"></div>
     </div>
   </div>
@@ -48,6 +48,22 @@
   <div class="resultsLayout">
     <div class="resultsMain">
       {{if .Report}}
+      {{if .Settings.PingOnly}}
+      <div class="tableCard">
+        {{if .Hosts}}<table class="list">
+          <thead><tr><th>Host</th><th>Name</th><th>MAC address</th><th class="wide">Maker</th><th></th></tr></thead>
+          <tbody>{{$id := .ID}}{{range .Hosts}}<tr class="rowLink">
+            <td><a href="/scans/{{$id}}/hosts/{{.Address}}"><strong class="mono">{{.Address}}</strong></a></td>
+            <td>{{if .Hostnames}}{{join .Hostnames ", "}}{{else}}<span class="none">—</span>{{end}}</td>
+            <td class="mono">{{if .MAC}}{{.MAC}}{{else}}<span class="none">—</span>{{end}}</td>
+            <td>{{if .Vendor}}{{.Vendor}}{{else}}<span class="none">—</span>{{end}}</td>
+            <td><a class="button small" href="/scans/new/full?target={{.Address}}">Scan it</a></td>
+          </tr>{{end}}</tbody>
+        </table>
+        <p class="tableNote">Names come from your network's DNS, where many routers list each device, and from Windows file sharing names. MAC address and maker only show for devices on your own network, and only when Nuqs runs with sudo.</p>
+        {{else}}<p class="emptyRow">No hosts answered. Try another discovery method under Discovery, or run Nuqs with sudo so it can use ARP and ICMP.</p>{{end}}
+      </div>
+      {{else}}
       <nav class="segmented" aria-label="Results">
         <a href="/scans/{{.ID}}"{{if eq .Tab "hosts"}} aria-current="page"{{end}}>Hosts <span class="count">{{len .Hosts}}</span></a>
         <a href="/scans/{{.ID}}?tab=vulns"{{if eq .Tab "vulns"}} aria-current="page"{{end}}>Vulnerabilities <span class="count">{{.TotalVulns}}</span></a>
@@ -58,11 +74,11 @@
         {{if .Hosts}}<table class="list">
           <thead><tr><th>Host</th><th>Open ports</th><th class="wide">Findings</th></tr></thead>
           <tbody>{{$id := .ID}}{{range .Hosts}}<tr class="rowLink">
-            <td><a href="/scans/{{$id}}/hosts/{{.Address}}"><strong class="mono">{{.Address}}</strong></a>{{if .Hostnames}}<small>{{join .Hostnames ", "}}</small>{{end}}</td>
+            <td><a href="/scans/{{$id}}/hosts/{{.Address}}"><strong class="mono">{{.Address}}</strong></a>{{if .Hostnames}}<small>{{join .Hostnames ", "}}</small>{{end}}{{if .Vendor}}<small>{{.Vendor}}</small>{{end}}</td>
             <td>{{.Open}}</td>
             <td>{{template "sevbar" .Counts}}</td>
           </tr>{{end}}</tbody>
-        </table>{{else}}<p class="emptyRow">No hosts answered. If they block ping, turn on "Scan hosts even if they don't answer ping" under Discovery.</p>{{end}}
+        </table>{{else}}<p class="emptyRow">No hosts answered. If they block ping, set Host discovery to "Scan every address" under Discovery.</p>{{end}}
       </div>
       {{else if eq .Tab "fixes"}}
       {{if .Fixes}}<p class="tabNote">Each fix below gets rid of every finding listed under it. Most urgent first.</p>
@@ -134,6 +150,7 @@
         </table>{{else}}<p class="emptyRow">{{if .Filters.Active}}No findings match these filters.{{else}}Nothing found. Every check that ran came back clean.{{end}}</p>{{end}}
       </div>
       {{end}}
+      {{end}}{{/* PingOnly */}}
       {{end}}
       {{if .Errors}}
       <div class="card warnCard">
@@ -149,7 +166,7 @@
     <aside class="card detailsCard">
       <h2>Scan details</h2>
       <dl>{{range .Details}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>
-      {{if .Report}}
+      {{if and .Report (not .Settings.PingOnly)}}
       <h2>Findings</h2>
       <div class="donutWrap">
         <div class="donut" style="{{.Donut}}"><span><strong>{{.Counts.Total}}</strong><small>total</small></span></div>

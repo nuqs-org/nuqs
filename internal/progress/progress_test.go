@@ -170,3 +170,25 @@ func TestWords(t *testing.T) {
 		}
 	}
 }
+
+func TestPingOnly(t *testing.T) {
+	// Half way through finding hosts after 30s: about 37.5% done, so
+	// about 50s left. A normal scan would say 0.85*0.04 = 3.4%, 14 min left.
+	tr := NewPingOnly(t0)
+	tr.Add(nmapAt("ARP Ping Scan", 50), t0.Add(30*time.Second))
+	if got := tr.Percent(); got != 37.5 {
+		t.Errorf("percent %v", got)
+	}
+	if got := tr.Remaining(t0.Add(30 * time.Second)); got != "about 50s left" {
+		t.Errorf("time left %q", got)
+	}
+	tr.Add(nmapAt("Parallel DNS resolution of 12 hosts.", 100), t0.Add(40*time.Second))
+	tr.Add(nmapAt("NSE", 50), t0.Add(45*time.Second))
+	if got := tr.Step(); got != "Asking hosts for their names" || tr.Percent() != 92.5 {
+		t.Errorf("step %q at %v", got, tr.Percent())
+	}
+	tr.Add(engine.Event{Kind: engine.DiscoveryDone, Count: 12}, t0.Add(50*time.Second))
+	if tr.Percent() != 99 {
+		t.Errorf("no checks to wait for, want 99 until done, got %v", tr.Percent())
+	}
+}

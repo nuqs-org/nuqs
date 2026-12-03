@@ -39,7 +39,10 @@ Flags can go before or after the targets.
 | Flag | What it does |
 |---|---|
 | `-p 22,80,443` | Scan only these ports (default is Nmap's top 1000) |
-| `-Pn` | Scan hosts even if they don't answer ping |
+| `-Pn` | Scan hosts even if they don't answer ping, same as `--discovery off` |
+| `--discovery auto` | How to find hosts: `auto`, `icmp`, `arp`, `tcp` or `off` |
+| `--udp` | Also scan the 20 most common UDP ports (needs root) |
+| `--ping-only` | Only find which hosts are up, don't scan ports |
 | `--json` | Print the report as JSON instead of text |
 | `--workers 10` | How many checks run at the same time |
 | `--timeout 30s` | Max time for one check |
@@ -134,6 +137,23 @@ To see a lot of CVEs at once, `lab/cve/docker-compose.yml` runs old Apache, ngin
 
 In the web UI the same thing is on **Vulnerability data** in the sidebar: tick what you want, **Save and update now**, and each feed shows its progress. Every row has its own **Update** button, and distro feeds have **Remove**. With accounts, only admins can change it.
 
+### Finding hosts
+
+Before scanning ports Nmap checks which addresses have a device on them. **Auto** is right almost always:
+
+- On your own network it uses ARP. Every device has to answer ARP to talk at all, so it finds even ones whose firewall blocks ping. ARP can't cross a router, so it only works there.
+- On other networks it sends ICMP pings and TCP pings to ports 22, 80, 443, 445 and 3389, since Windows blocks ICMP by default.
+
+ICMP, ARP and UDP send raw packets, which needs root. Run `sudo nuqs serve` or `sudo nuqs scan` to use them. Without root, Auto pings with TCP only and the other choices are greyed out. Under sudo Nuqs keeps its scans in root's folder, so keep one or the other.
+
+Pick **Scan every address** (`-Pn`) when you know a host is there but it answers nothing, it's slower on big ranges.
+
+The **Host discovery** scan only does this step, so it takes seconds and lists each device with its name. Names come from your DNS and from Windows file sharing (NetBIOS). On your own network it also shows the MAC address and who made the network card, like "Raspberry Pi" or "TP-Link". "Scan it" starts a full scan of that one host.
+
+### UDP
+
+DNS, SNMP, NTP and others run on UDP. Turn on UDP under Discovery (`--udp`) to also scan the 20 most common UDP ports. UDP is slow to scan, a closed port just says nothing, so it's only those 20. Checks talk TCP, so UDP services get CVE matching only.
+
 ### Logged in scans
 
 From the outside Nuqs only sees version numbers, and distros patch without changing them. With a username and password it logs in to each host over SSH and reads the installed packages, then matches them against the distro's own advisories. Those findings are **confirmed**, and the fix says which package to upgrade and the command for it.
@@ -182,7 +202,7 @@ Then open http://127.0.0.1:9002. On the first start (when no accounts exist yet)
 
 - **Team accounts & roles:** admins can open **Users** in the sidebar to add teammates (`admin` or `user`), change roles and issue one-time password reset codes. If someone is locked out, run `./nuqs user reset-password <username>` on the server machine to print a new one-time code.
 - **Listening on the network (HTTPS):** plain HTTP only listens on this computer (`127.0.0.1` / `localhost`). To let teammates connect from their laptops over HTTPS, start with `./nuqs serve --addr 0.0.0.0:9002 --tls-self-signed` (or pass `--tls-cert` and `--tls-key`).
-- **Allowed scan targets:** by default it only scans this computer (`127.0.0.0/8`). To scan your network too, start it with `./nuqs serve --allow 192.168.1.0/24`.
+- **Allowed scan targets:** by default it only scans this computer (`127.0.0.0/8`). To scan your network too, start it with `./nuqs serve --allow 192.168.1.0/24`. This computer stays allowed either way, so the Docker lab always works.
 - One scan runs at a time. Every scan and account is saved in `nuqs.db`, so they're still there after a restart, and the CLI and the web UI share the same history.
 
 ## Other commands

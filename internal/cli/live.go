@@ -34,8 +34,12 @@ type liveStatus struct {
 	stopped chan struct{}
 }
 
-func newLiveStatus(w io.Writer, now func() time.Time) *liveStatus {
-	return &liveStatus{w: w, now: now, tracker: progress.New(now()), stop: make(chan struct{}), stopped: make(chan struct{})}
+func newLiveStatus(w io.Writer, now func() time.Time, pingOnly bool) *liveStatus {
+	tracker := progress.New(now())
+	if pingOnly {
+		tracker = progress.NewPingOnly(now())
+	}
+	return &liveStatus{w: w, now: now, tracker: tracker, stop: make(chan struct{}), stopped: make(chan struct{})}
 }
 
 // event takes one scan event and redraws. It's the engine's OnEvent.

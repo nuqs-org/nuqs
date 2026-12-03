@@ -75,6 +75,8 @@ type App struct {
 	// ReadPassword asks for a password without showing it. Nil reads a
 	// line from the terminal with echo off. Tests replace it.
 	ReadPassword func(prompt string) (string, error)
+	// Privileged says Nmap can send raw packets. Nil means nmap.Privileged.
+	Privileged func() bool
 }
 
 const usage = `Nuqs is a non-overengineered vulnerability assessment tool.
@@ -161,6 +163,9 @@ func (a *App) scan(ctx context.Context, args []string) int {
 	nmapPath := fs.String("nmap", "", "path to the nmap binary (default: nmap from PATH)")
 	noSave := fs.Bool("no-save", false, "don't save this scan to the history")
 	failOn := fs.String("fail-on", "", "exit with code 3 if there's a finding at or above this severity: critical, high, medium, low or info")
+	discovery := fs.String("discovery", "auto", "how to find hosts that are up: auto, icmp, arp, tcp or off (auto uses ARP on your network and ICMP and TCP pings elsewhere)")
+	udp := fs.Bool("udp", false, "also scan the 20 most common UDP ports (needs root)")
+	pingOnly := fs.Bool("ping-only", false, "only find which hosts are up, don't scan their ports")
 	sshUser := fs.String("ssh-user", "", "log in over SSH as this user to check installed packages (asks for the password, or set NUQS_SSH_PASSWORD)")
 	fs.Usage = func() {
 		fmt.Fprintln(a.Stderr, "Usage: nuqs scan [flags] <target>...")
@@ -206,7 +211,7 @@ func (a *App) scan(ctx context.Context, args []string) int {
 		normalized, ok := tools.NormalizePorts(portSpec)
 		if !ok {
 			if strings.Contains(strings.ToUpper(portSpec), "U:") {
-				fmt.Fprintln(a.Stderr, "UDP ports aren't supported yet, use TCP ports like 22,80,443 or 1-1000.")
+				fmt.Fprintln(a.Stderr, "Enter TCP ports with -p, and add --udp to also scan the common UDP ports.")
 			} else {
 				fmt.Fprintln(a.Stderr, "Enter valid ports such as 22,80,443 or 1-1000.")
 			}
@@ -238,26 +243,43 @@ func (a *App) scan(ctx context.Context, args []string) int {
 	}
 
 	svc := &tools.Service{
-		Version:   a.Version,
-		NewRunner: func() nmap.Runner { return a.NewRunner(*nmapPath) },
-		Checks:    a.Checks,
-		DataDir:   a.dataDir(),
+		Version:    a.Version,
+		NewRunner:  func() nmap.Runner { return a.NewRunner(*nmapPath) },
+		Checks:     a.Checks,
+		DataDir:    a.dataDir(),
+		Privileged: a.Privileged,
+	}
+	mode := *discovery
+	if *skipPing && mode == nmap.DiscoveryAuto {
+		mode = nmap.DiscoveryOff
+	}
+	mode, err = svc.CheckDiscovery(tools.ScanRequest{Discovery: mode, UDP: *udp, PingOnly: *pingOnly}, targets)
+	if err != nil {
+		fmt.Fprintln(a.Stderr, tools.FriendlyError(err))
+		return ExitUsage
+	}
+	if login != nil && *pingOnly {
+		fmt.Fprintln(a.Stderr, "--ping-only doesn't log in, drop --ssh-user")
+		return ExitUsage
 	}
 	onEvent := a.progress
 	var live *liveStatus
 	started := time.Now()
 	if a.LiveProgress {
-		live = newLiveStatus(a.Stderr, time.Now)
+		live = newLiveStatus(a.Stderr, time.Now, *pingOnly)
 		go live.tick(time.Second)
 		onEvent = live.event
 	}
 	rep, err := svc.RunValidated(ctx, tools.ValidatedScan{
-		Targets:  targets,
-		Ports:    portSpec,
-		SkipPing: *skipPing,
-		Workers:  *workers,
-		Timeout:  *timeout,
-		Login:    login,
+		Targets:   targets,
+		Ports:     portSpec,
+		SkipPing:  mode == nmap.DiscoveryOff,
+		Discovery: mode,
+		UDP:       *udp && !*pingOnly,
+		PingOnly:  *pingOnly,
+		Workers:   *workers,
+		Timeout:   *timeout,
+		Login:     login,
 	}, onEvent)
 	if live != nil {
 		live.finish()
@@ -278,7 +300,7 @@ func (a *App) scan(ctx context.Context, args []string) int {
 		return ExitError
 	}
 	if !*noSave {
-		a.saveScan(ctx, targets, rep, err, scanSettings{Target: strings.Join(specs, ", "), Ports: portSpec, SkipPing: *skipPing, Workers: *workers, Timeout: timeout.String(), SSHUser: strings.TrimSpace(*sshUser)})
+		a.saveScan(ctx, targets, rep, err, scanSettings{Target: strings.Join(specs, ", "), Ports: portSpec, SkipPing: mode == nmap.DiscoveryOff, Discovery: mode, UDP: *udp && !*pingOnly, PingOnly: *pingOnly, Workers: *workers, Timeout: timeout.String(), SSHUser: strings.TrimSpace(*sshUser)})
 	}
 	if ctx.Err() != nil {
 		return ExitError
@@ -319,12 +341,15 @@ func (a *App) printReport(rep *engine.Report, asJSON bool) error {
 // scanSettings is what "nuqs scan" was run with, saved so the web UI can
 // show it. The names match tools.ScanRequest.
 type scanSettings struct {
-	Target   string `json:"target"`
-	Ports    string `json:"ports"`
-	SkipPing bool   `json:"skip_ping"`
-	Workers  int    `json:"workers"`
-	Timeout  string `json:"timeout"`
-	SSHUser  string `json:"ssh_user,omitempty"` // never the password
+	Target    string `json:"target"`
+	Ports     string `json:"ports"`
+	SkipPing  bool   `json:"skip_ping"`
+	Discovery string `json:"discovery,omitempty"`
+	UDP       bool   `json:"udp,omitempty"`
+	PingOnly  bool   `json:"ping_only,omitempty"`
+	Workers   int    `json:"workers"`
+	Timeout   string `json:"timeout"`
+	SSHUser   string `json:"ssh_user,omitempty"` // never the password
 }
 
 // saveScan saves the scan to the history and says what changed since the
@@ -758,7 +783,7 @@ func (a *App) serve(ctx context.Context, args []string) int {
 	fs.SetOutput(a.Stderr)
 	addr := fs.String("addr", defaultAddr, "address to listen on (non-loopback requires HTTPS)")
 	nmapPath := fs.String("nmap", os.Getenv("NUQS_NMAP_PATH"), "path to the nmap binary (default: NUQS_NMAP_PATH or nmap from PATH)")
-	allowRaw := fs.String("allow", os.Getenv("NUQS_ALLOWED_TARGETS"), "comma-separated allowed IPs or CIDRs (default: 127.0.0.0/8 loopback only)")
+	allowRaw := fs.String("allow", os.Getenv("NUQS_ALLOWED_TARGETS"), "comma-separated IPs or CIDRs to allow scanning, on top of this computer (127.0.0.0/8) which is always allowed")
 	tlsCert := fs.String("tls-cert", os.Getenv("NUQS_TLS_CERT"), "path to PEM TLS certificate for HTTPS")
 	tlsKey := fs.String("tls-key", os.Getenv("NUQS_TLS_KEY"), "path to PEM TLS private key for HTTPS")
 	tlsSelfSigned := fs.Bool("tls-self-signed", false, "generate and reuse a local self-signed HTTPS certificate in the data folder")

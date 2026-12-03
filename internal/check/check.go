@@ -85,6 +85,9 @@ type Check interface {
 
 // Applies reports whether a check with this info should run on the service.
 func Applies(info Info, svc model.Service) bool {
+	if svc.Protocol == "udp" {
+		return false // checks talk TCP, UDP services only get CVE matching
+	}
 	if len(info.Ports) == 0 && len(info.Services) == 0 {
 		return true
 	}

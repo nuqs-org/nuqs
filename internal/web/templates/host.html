@@ -4,9 +4,16 @@
   <div class="pageHead">
     <h1 class="mono">{{.Host.Address}}</h1>
     {{if .Host.Hostnames}}<p>{{join .Host.Hostnames ", "}}</p>{{end}}
+    {{with .Host.MAC}}<p class="small subtle">MAC <span class="mono">{{.}}</span>{{with $.Data.Host.Vendor}}, {{.}}{{end}}</p>{{end}}
     {{with .Host.OS}}<p class="small subtle">Logged in: {{.Name}}, {{len $.Data.Host.Packages}} installed packages</p>{{end}}
-    <p>{{template "counts" .Counts}}</p>
+    {{if not .PingOnly}}<p>{{template "counts" .Counts}}</p>{{end}}
   </div>
+  {{if .PingOnly}}
+  <div class="card">
+    <p>This was a host discovery scan, so it only found that this device is up. Scan it to see its open ports and vulnerabilities.</p>
+    <p><a class="button primary" href="/scans/new/full?target={{.Host.Address}}">Scan this host</a></p>
+  </div>
+  {{else}}
   <h2 class="groupTitle">Findings</h2>
   {{if .Findings}}<div class="findingList">{{range .Findings}}
     <article class="card finding">
@@ -34,5 +41,6 @@
     <ul class="errorList">{{range .Errors}}<li>{{if .Port}}<span class="mono">port {{.Port}}</span> · {{end}} {{.CheckID}} · {{.Error}}</li>{{end}}</ul>
   </div>
   {{end}}
+{{end}}
 </section>
 {{end}}{{end}}

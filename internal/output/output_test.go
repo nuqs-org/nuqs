@@ -177,3 +177,19 @@ func TestTextEmptyConfidence(t *testing.T) {
 		t.Errorf("an empty confidence should print as confirmed:\n%s", b.String())
 	}
 }
+
+func TestTextPingOnly(t *testing.T) {
+	r := &engine.Report{Targets: []string{"10.0.0.0/24"}, Hosts: []model.Host{
+		{Address: "10.0.0.1", Hostnames: []string{"router.lan"}, MAC: "AA:BB:CC:DD:EE:FF", Vendor: "TP-Link"},
+		{Address: "10.0.0.9"},
+	}}
+	var b bytes.Buffer
+	if err := Text(&b, r); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"HOST", "router.lan", "AA:BB:CC:DD:EE:FF", "TP-Link", "10.0.0.9"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("missing %q in:\n%s", want, b.String())
+		}
+	}
+}
