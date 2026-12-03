@@ -169,6 +169,7 @@ In the web UI it's the **Credentials** section of a new scan.
 - It only reads: one command lists the OS and packages (dpkg, rpm or apk), no root needed. Debian, Ubuntu, Alpine, Rocky Linux and AlmaLinux are supported.
 - The password is never saved, not in the database, the report or the logs. Enter it again for each scan.
 - Nuqs remembers each host's SSH key in `known_hosts` in the data folder. If a key changes it won't send the password and says so. Delete that host's line if you reinstalled it.
+- A host with more than one SSH server (like the lab, one per container) gets each tried in turn until one takes the login.
 - Hosts it couldn't log in to show an `ssh-login` error saying why, the rest of the scan still works. Packages are saved with the scan, so retro-scan matches them again when new advisories come in.
 
 To try it, the CVE lab has a Debian 12.0 with old packages on port 13023 (user `lab`, password `lab`), see the top of `lab/cve/docker-compose.yml`.

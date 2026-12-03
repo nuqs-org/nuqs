@@ -46,17 +46,33 @@ func (s *Service) logIn(ctx context.Context, rep *engine.Report, c hostinfo.Cred
 			return
 		}
 		h := &rep.Hosts[i]
-		port := sshPort(*h)
-		if port == 0 {
+		ports := sshPorts(*h)
+		if len(ports) == 0 {
 			rep.Errors = append(rep.Errors, engine.CheckError{CheckID: loginCheck, Host: h.Address,
 				Error: "no SSH server found on the scanned ports, so we couldn't log in"})
 			continue
 		}
-		hctx, cancel := context.WithTimeout(ctx, loginTimeout)
-		info, err := s.collect(hctx, hostinfo.Addr(h.Address, port), c)
-		cancel()
-		if err != nil {
-			rep.Errors = append(rep.Errors, engine.CheckError{CheckID: loginCheck, Host: h.Address, Port: port, Error: loginError(err, c.User)})
+		// A host can run more than one SSH server, like the lab with one per
+		// container. Try each until one lets us in, and only say why they
+		// failed when none did.
+		var info *hostinfo.Info
+		var port int
+		var failed []engine.CheckError
+		for _, p := range ports {
+			hctx, cancel := context.WithTimeout(ctx, loginTimeout)
+			got, err := s.collect(hctx, hostinfo.Addr(h.Address, p), c)
+			cancel()
+			if err == nil {
+				info, port = got, p
+				break
+			}
+			failed = append(failed, engine.CheckError{CheckID: loginCheck, Host: h.Address, Port: p, Error: loginError(err, c.User)})
+			if ctx.Err() != nil {
+				break
+			}
+		}
+		if info == nil {
+			rep.Errors = append(rep.Errors, failed...)
 			continue
 		}
 		h.OS, h.Packages = info.OS, info.Packages
@@ -79,14 +95,15 @@ func (s *Service) logIn(ctx context.Context, rep *engine.Report, c hostinfo.Cred
 	}
 }
 
-// sshPort is the first port Nmap saw SSH on, or 0.
-func sshPort(h model.Host) int {
+// sshPorts are the ports Nmap saw SSH on, in the order it found them.
+func sshPorts(h model.Host) []int {
+	var ports []int
 	for _, svc := range h.Services {
 		if svc.Name == "ssh" && svc.Protocol == "tcp" {
-			return svc.Port
+			ports = append(ports, svc.Port)
 		}
 	}
-	return 0
+	return ports
 }
 
 // loginError says in plain words why a login failed. It never includes the

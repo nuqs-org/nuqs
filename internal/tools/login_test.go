@@ -194,3 +194,49 @@ func hasError(errs []engine.CheckError, checkID, text string) bool {
 	}
 	return false
 }
+
+// The lab runs one SSH server per container on 127.0.0.1. Logging in must
+// try each, and say nothing about the ones that refused once one worked.
+func TestLoginTriesEverySSHPort(t *testing.T) {
+	threeSSH := `<nmaprun><host><status state="up"/><address addr="127.0.0.1" addrtype="ipv4"/><ports>
+<port protocol="tcp" portid="13022"><state state="open"/><service name="ssh" method="probed"/></port>
+<port protocol="tcp" portid="13023"><state state="open"/><service name="ssh" method="probed"/></port>
+<port protocol="tcp" portid="12222"><state state="open"/><service name="ssh" method="probed"/></port>
+</ports></host></nmaprun>`
+	svc := newTestService(&fakeRunner{xml: []byte(threeSSH)})
+	var tried []string
+	accept := "127.0.0.1:13023"
+	svc.Collect = func(_ context.Context, addr string, _ hostinfo.Creds) (*hostinfo.Info, error) {
+		tried = append(tried, addr)
+		if addr == accept {
+			return debianHost, nil
+		}
+		return nil, sshprobe.ErrLoginFailed
+	}
+	rep, err := svc.RunScan(context.Background(), ScanRequest{Target: "127.0.0.1", SSHUser: "lab", SSHPassword: "lab"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(tried, " ") != "127.0.0.1:13022 127.0.0.1:13023" {
+		t.Errorf("tried %q, want the first two in order", tried)
+	}
+	if f := findingFor(rep.Findings, "ssh-login"); f == nil || f.Port != 13023 {
+		t.Errorf("login finding %+v", f)
+	}
+	if hasError(rep.Errors, "ssh-login", "") || rep.Hosts[0].OS == nil {
+		t.Errorf("a refused port is no error once another worked: %+v", rep.Errors)
+	}
+
+	// None take it: one error for each port.
+	accept, tried = "", nil
+	rep, _ = svc.RunScan(context.Background(), ScanRequest{Target: "127.0.0.1", SSHUser: "lab", SSHPassword: "nope"}, nil)
+	n := 0
+	for _, e := range rep.Errors {
+		if e.CheckID == "ssh-login" {
+			n++
+		}
+	}
+	if n != 3 || len(tried) != 3 {
+		t.Errorf("%d login errors after trying %q", n, tried)
+	}
+}
