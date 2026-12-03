@@ -1,0 +1,57 @@
+<!-- One asset: what we know about the device, its open ports and findings from the newest port scan, and every scan that saw it. -->
+{{define "actions"}}<a class="button primary" href="/scans/new/full?target={{.Data.Address}}">Scan this host</a>{{end}}
+{{define "content"}}{{with .Data}}
+<section class="page">
+  <div class="pageHead">
+    <h1 class="mono">{{.Address}}</h1>
+    {{if .Hostnames}}<p>{{join .Hostnames ", "}}</p>{{end}}
+  </div>
+  <div class="resultsLayout">
+    <div class="resultsMain">
+      <h2 class="groupTitle">Findings</h2>
+      {{if .PortRun}}
+      <div class="card assetFindings">
+        <p>{{template "counts" .Counts}}{{if .KEV}} <span class="badge critical">{{.KEV}} known exploited</span>{{end}}</p>
+        <p class="small subtle">From {{if .PortScan}}"{{.PortScan}}"{{else}}the newest port scan{{end}}, {{ago .PortRunAt}}.{{if .Total}} <a href="/scans/{{.PortScanD}}/hosts/{{.Address}}">See each finding and its fix</a>{{end}}</p>
+      </div>
+      <h2 class="groupTitle">Open ports</h2>
+      <div class="tableCard">
+        {{if .Services}}<table class="list">
+          <thead><tr><th>Port</th><th>Service</th><th class="wide">Software</th></tr></thead>
+          <tbody>{{range .Services}}<tr>
+            <td class="mono">{{.Port}}/{{.Protocol}}</td>
+            <td>{{.Name}}{{if eq .Tunnel "ssl"}} <small>over TLS</small>{{end}}</td>
+            <td>{{.Product}} {{.Version}}</td>
+          </tr>{{end}}</tbody>
+        </table>{{else}}<p class="emptyRow">No open ports.</p>{{end}}
+      </div>
+      {{else}}
+      <div class="card"><p>Only host discovery has seen this device, so its ports haven't been scanned yet.</p><p><a class="button primary" href="/scans/new/full?target={{.Address}}">Scan this host</a></p></div>
+      {{end}}
+      <h2 class="groupTitle">Scans that saw it</h2>
+      <div class="tableCard">
+        <table class="list">
+          <thead><tr><th>Scan</th><th>When</th><th>Open ports</th><th class="wide">Findings</th></tr></thead>
+          <tbody>{{$addr := .Address}}{{range .Seen}}<tr class="rowLink">
+            <td><a href="/scans/{{.ID}}/hosts/{{$addr}}"><strong>{{.Name}}</strong></a><small>{{if .PingOnly}}Host discovery{{else}}{{kindName .Kind}}{{end}}</small></td>
+            <td title="{{clock .Started}}">{{ago .Started}}</td>
+            <td>{{if .PingOnly}}<span class="none">—</span>{{else}}{{.Services}}{{end}}</td>
+            <td>{{if .PingOnly}}<span class="none">Only found it's up</span>{{else}}{{template "sevbar" .Counts}}{{end}}</td>
+          </tr>{{end}}</tbody>
+        </table>
+      </div>
+    </div>
+    <aside class="card detailsCard">
+      <h2>Details</h2>
+      <dl>
+        {{if .MAC}}<div><dt>MAC address</dt><dd class="mono">{{.MAC}}</dd></div>{{end}}
+        {{if .Vendor}}<div><dt>Maker</dt><dd>{{.Vendor}}</dd></div>{{end}}
+        {{with .OS}}<div><dt>OS</dt><dd>{{.Name}}</dd></div>{{end}}
+        <div><dt>First seen</dt><dd>{{clock .FirstSeen}}</dd></div>
+        <div><dt>Last seen</dt><dd>{{clock .LastSeen}}</dd></div>
+        <div><dt>Seen in</dt><dd>{{.Seen | len}} {{if eq (len .Seen) 1}}scan{{else}}scans{{end}}</dd></div>
+      </dl>
+    </aside>
+  </div>
+</section>
+{{end}}{{end}}

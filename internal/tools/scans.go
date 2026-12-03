@@ -86,8 +86,11 @@ func (s Scan) Elapsed() time.Duration {
 }
 
 // KindName is the scan type as people read it.
-func (s Scan) KindName() string {
-	switch s.Kind {
+func (s Scan) KindName() string { return KindName(s.Kind) }
+
+// KindName is a scan type, like "full", as people read it.
+func KindName(kind string) string {
+	switch kind {
 	case "quick":
 		return "Quick scan"
 	case "full":

@@ -84,6 +84,7 @@ const usage = `Nuqs is a non-overengineered vulnerability assessment tool.
 Usage:
   nuqs scan [flags] <target>...        scan targets (IP, CIDR, range like 10.0.0.1-20, or hostname)
   nuqs history [-n 20] [--json]        list saved scans, newest first
+  nuqs assets [--json] [address]       every device your scans have seen, or one of them
   nuqs show [--json] <id>              print a saved scan again
   nuqs show --finding <id> [scan-id]   timeline of one finding across scans
   nuqs delete <id>                     delete a saved scan and its findings
@@ -110,6 +111,8 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		return a.scan(ctx, args[1:])
 	case "history":
 		return a.history(args[1:])
+	case "assets":
+		return a.assets(args[1:])
 	case "show":
 		return a.show(args[1:])
 	case "delete":

@@ -1,0 +1,43 @@
+<!-- Assets: every device any saved scan has seen, with what the newest port scan found on it. -->
+{{define "actions"}}<a class="button primary" href="/scans/new/discover">Discover hosts</a>{{end}}
+{{define "content"}}{{with .Data}}
+<section class="page">
+  <div class="pageHead"><h1>Assets</h1><p>Every device your scans have found. Findings and open ports come from the newest scan of each device's ports.</p></div>
+  {{if .NoStore}}<div class="card"><p>Assets come from saved scans, and this server doesn't save them.</p></div>
+  {{else if not .All}}
+  <div class="emptyState">
+    <h2>No assets yet</h2>
+    <p>Run a host discovery scan to see every device on your network, it takes seconds.</p>
+    <div class="emptyActions"><a class="button primary" href="/scans/new/discover">Discover hosts</a><a class="button" href="/scans/new">Choose a scan type</a></div>
+  </div>
+  {{else}}
+  <div class="assetBar">
+  <form method="get" action="/assets" aria-label="Search assets">
+    <label class="searchLabel"><span class="visuallyHidden">Search assets</span>
+      <input type="search" name="q" value="{{.Query}}" placeholder="Search by address, name, maker, OS or port">
+    </label>
+    {{if .Show}}<input type="hidden" name="show" value="{{.Show}}">{{end}}
+  </form>
+  <nav class="segmented" aria-label="Show">
+    <a href="/assets{{if .Query}}?q={{.Query}}{{end}}"{{if not .Show}} aria-current="page"{{end}}>All <span class="count">{{.All}}</span></a>
+    <a href="/assets?show=findings{{if .Query}}&amp;q={{.Query}}{{end}}"{{if eq .Show "findings"}} aria-current="page"{{end}}>With findings <span class="count">{{.WithFindings}}</span></a>
+    <a href="/assets?show=exploited{{if .Query}}&amp;q={{.Query}}{{end}}"{{if eq .Show "exploited"}} aria-current="page"{{end}}>Known exploited <span class="count">{{.Exploited}}</span></a>
+    <a href="/assets?show=unscanned{{if .Query}}&amp;q={{.Query}}{{end}}"{{if eq .Show "unscanned"}} aria-current="page"{{end}}>Not scanned yet <span class="count">{{.NotScanned}}</span></a>
+  </nav>
+  </div>
+  <div class="tableCard">
+    {{if .Rows}}<table class="list assetList">
+      <thead><tr><th>Asset</th><th>Maker</th><th>OS</th><th>Open ports</th><th>Findings</th><th class="nowrap">Last seen</th></tr></thead>
+      <tbody>{{range .Rows}}<tr class="rowLink">
+        <td><a href="/assets/{{.Address}}"><strong class="mono">{{.Address}}</strong></a>{{if .Hostnames}}<small>{{join .Hostnames ", "}}</small>{{end}}</td>
+        <td>{{if .Vendor}}{{.Vendor}}{{else}}<span class="none">—</span>{{end}}{{if .MAC}}<small class="mono">{{.MAC}}</small>{{end}}</td>
+        <td>{{with .OS}}{{.Name}}{{else}}<span class="none">—</span>{{end}}</td>
+        <td class="mono nowrap">{{if .PortRun}}{{if .Ports}}{{.Ports}}{{else}}<span class="none">none</span>{{end}}{{else}}<span class="none">—</span>{{end}}</td>
+        <td>{{if .PortRun}}{{template "counts" .Counts}}{{if .KEV}}<small class="kevNote">{{.KEV}} known exploited</small>{{end}}{{else}}<span class="none">Not scanned yet</span>{{end}}</td>
+        <td class="nowrap" title="{{clock .LastSeen}}">{{ago .LastSeen}}</td>
+      </tr>{{end}}</tbody>
+    </table>{{else}}<p class="emptyRow">No assets match. <a href="/assets">Show all</a></p>{{end}}
+  </div>
+  {{end}}
+</section>
+{{end}}{{end}}

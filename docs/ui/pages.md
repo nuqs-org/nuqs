@@ -75,6 +75,12 @@ hidden for other users).
 - Searchable grid of short cards showing severity, title and the first line of the check's description
 - Clicking any card opens `/checks/{id}` with the full plain-words description, fix, where the check runs (services and ports) and source links
 
+### Assets (`/assets` and `/assets/{address}`)
+
+- Every device the saved scans found: address and name, maker and MAC, OS, open ports, findings from the newest port scan, last seen
+- Search, and tabs for All, With findings, Known exploited and Not scanned yet
+- One asset: findings with a link to that scan's host page, open ports, every scan that saw it, and a Scan this host button
+
 ### History (W2)
 
 Every past scan: when, target, how long it took, findings. Tick any two to compare them.

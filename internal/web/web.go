@@ -43,7 +43,7 @@ var severityLevels = []string{"critical", "high", "medium", "low", "info"}
 const cspPolicy = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
 
 // pages are the full workspace pages, each filling the "content" block of layout.html.
-var pages = []string{"scans.html", "new.html", "settings.html", "scan.html", "host.html", "finding.html", "checks.html", "check.html", "cves.html", "data.html", "users.html"}
+var pages = []string{"scans.html", "new.html", "settings.html", "scan.html", "host.html", "finding.html", "checks.html", "check.html", "cves.html", "data.html", "users.html", "assets.html", "asset.html"}
 
 // authPages are standalone screens rendered without workspace chrome.
 var authPages = []string{"setup.html", "login.html", "reset_password.html"}
@@ -85,6 +85,8 @@ func New(svc *tools.Service, scans *tools.Scans, addr string) (*Handler, error) 
 		"shorten":    shorten,
 		"products":   productList,
 		"add":        func(a, b int) int { return a + b },
+		"ago":        func(t time.Time) string { return ago(t, time.Now()) },
+		"kindName":   tools.KindName,
 		"sub":        func(a, b int) int { return a - b },
 		// cveLink is a link to another page of a CVE library search. The
 		// query comes from url.Values.Encode, so it's already escaped.
@@ -165,6 +167,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /scans/{id}/report/print", h.printPage)
 	mux.HandleFunc("GET /scans/{id}/hosts/{host}", h.hostPage)
 	mux.HandleFunc("GET /scans/{id}/vulns/{check}", h.findingPage)
+	mux.HandleFunc("GET /assets", h.assetsPage)
+	mux.HandleFunc("GET /assets/{address}", h.assetPage)
 	mux.HandleFunc("GET /checks", h.checksPage)
 	mux.HandleFunc("GET /checks/{id}", h.checkPage)
 	mux.HandleFunc("GET /cves", h.cvesPage)

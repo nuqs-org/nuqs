@@ -392,3 +392,10 @@ dialog .formError {margin-top:10px}
 .feedLog {margin:0;padding:10px 12px;border-radius:8px;background:var(--field);font:12px/1.5 var(--mono);white-space:pre-wrap;max-height:180px;overflow:auto}
 .button.small {height:24px;padding:0 9px;font-size:12px}
 .tableNote {margin:0;padding:10px 16px;border-top:.5px solid var(--rule);font-size:12px;color:var(--sub)}
+.assetBar {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:14px 0 12px}
+.assetBar input[type=search] {width:320px;max-width:100%}
+.nowrap {white-space:nowrap}
+.kevNote {color:var(--critical)!important;font-weight:600}
+.assetList td small.mono {font-size:11.5px}
+.assetFindings p {margin:0 0 6px}
+.assetFindings p:last-child {margin:0}

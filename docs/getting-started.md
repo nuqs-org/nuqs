@@ -75,6 +75,19 @@ Every scan is saved, from the CLI and from the web UI, so you can look at it aga
 ./nuqs delete 12      # remove scan 12 along with its hosts, findings and errors
 ```
 
+## Assets
+
+Every device any saved scan found, put together across scans. Open ports and findings come from the newest scan of each device's ports, the name, MAC address and maker from the newest scan that had them. A device only host discovery has seen says "not scanned yet".
+
+```bash
+./nuqs assets                 # every device, sorted by address
+./nuqs assets --findings      # only the ones with findings
+./nuqs assets 192.168.1.20    # one device: ports, findings and every scan that saw it
+./nuqs assets --json          # for scripts
+```
+
+In the web UI it's **Assets** in the sidebar, with search and tabs for devices with findings, known exploited ones and ones not scanned yet. A device is known by its IP address, so one that gets a new address from DHCP shows up twice.
+
 ## What changed
 
 After every scan, Nuqs compares it with the last finished scan of the same targets and ports and prints one line:
