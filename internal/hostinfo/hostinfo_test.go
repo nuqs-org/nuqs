@@ -128,8 +128,13 @@ func TestKnownHosts(t *testing.T) {
 	if lines := strings.Count(string(raw), "\n"); lines != 2 || !strings.Contains(string(raw), "10.0.0.5:22 ssh-ed25519 SHA256:") {
 		t.Errorf("file = %q", raw)
 	}
-	if fi, _ := os.Stat(k.Path); fi.Mode().Perm() != 0o600 {
-		t.Errorf("mode = %v", fi.Mode())
+	// Only where the file system keeps modes, some mounted folders don't.
+	probe := filepath.Join(dir, "probe")
+	os.WriteFile(probe, nil, 0o600)
+	if p, _ := os.Stat(probe); p.Mode().Perm() == 0o600 {
+		if fi, _ := os.Stat(k.Path); fi.Mode().Perm() != 0o600 {
+			t.Errorf("mode = %v", fi.Mode())
+		}
 	}
 	if Addr("::1", 22) != "[::1]:22" {
 		t.Error("Addr should bracket IPv6")
