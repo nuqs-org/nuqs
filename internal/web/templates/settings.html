@@ -59,7 +59,7 @@
           <span><strong>Faster service detection</strong><small>Tries fewer ways to name each service, so some versions may be missed.</small></span>
         </label>{{end}}
         <label class="field">Host discovery
-          <select id="discovery">
+          <select id="hostDiscovery">
             <option value="auto" selected>Auto (recommended)</option>
             <option value="icmp"{{if not .Privileged}} disabled{{end}}>ICMP ping</option>
             <option value="arp"{{if not .Privileged}} disabled{{end}}>ARP, only your own network</option>

@@ -223,7 +223,7 @@ func TestSettingsPage(t *testing.T) {
 	mustContain(t, "custom settings", body, "New custom scan", `data-kind="custom"`)
 
 	_, body = get(t, h, "/scans/new/discover")
-	mustContain(t, "discover settings", body, `data-kind="discover"`, `id="discovery"`, "Start it with sudo")
+	mustContain(t, "discover settings", body, `data-kind="discover"`, `id="hostDiscovery"`, "Start it with sudo")
 	for _, hidden := range []string{`id="portPreset"`, `id="sshUser"`, `id="udp"`, `value="off"`} {
 		if strings.Contains(body, hidden) {
 			t.Errorf("discover settings shouldn't have %s", hidden)

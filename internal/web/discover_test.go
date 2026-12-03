@@ -5,6 +5,7 @@ package web
 import (
 	"context"
 	"io"
+	"regexp"
 	"slices"
 	"sync"
 	"testing"
@@ -51,4 +52,20 @@ func (a *argsRunner) Run(_ context.Context, args []string, out io.Writer) error 
 	a.mu.Unlock()
 	_, err := io.WriteString(out, a.xml)
 	return err
+}
+
+// Two elements with one id break the form script, like the Discovery
+// section and the host discovery select once did.
+func TestSettingsIDsAreUnique(t *testing.T) {
+	h := newTestWeb(t, &fakeRunner{xml: scanXML})
+	for _, kind := range []string{"discover", "quick", "full", "custom"} {
+		_, body := get(t, h, "/scans/new/"+kind)
+		seen := map[string]bool{}
+		for _, m := range regexp.MustCompile(` id="([^"]+)"`).FindAllStringSubmatch(body, -1) {
+			if seen[m[1]] {
+				t.Errorf("%s: id %q is used twice", kind, m[1])
+			}
+			seen[m[1]] = true
+		}
+	}
 }

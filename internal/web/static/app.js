@@ -263,7 +263,7 @@ if (form) {
   }
 
   // The scan type keeps its name, changing one of its settings only adds a "modified" tag.
-  const tracked = ["portPreset", "ports", "udp", "lightVersion", "discovery", "timeout", "workers"].filter(byId);
+  const tracked = ["portPreset", "ports", "udp", "lightVersion", "hostDiscovery", "timeout", "workers"].filter(byId);
   const valueOf = id => byId(id).type === "checkbox" ? byId(id).checked : byId(id).value.trim();
   const defaults = Object.fromEntries(tracked.map(id => [id, valueOf(id)]));
   function updateModified() {
@@ -320,8 +320,8 @@ if (form) {
           ports: ports.ports,
           top_ports: ports.top_ports,
           light_version: checked("lightVersion"),
-          skip_ping: byId("discovery").value === "off",
-          discovery: byId("discovery").value,
+          skip_ping: byId("hostDiscovery").value === "off",
+          discovery: byId("hostDiscovery").value,
           udp: checked("udp"),
           ping_only: pingOnly,
           force: byId("force").checked,
