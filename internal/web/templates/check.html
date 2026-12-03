@@ -25,6 +25,10 @@
         <dt>Ports</dt>
         <dd class="mono">{{if .Ports}}{{joinInts .Ports ", "}}{{else if .Services}}Any port running these services{{else}}Any port{{end}}</dd>
       </div>
+      <div>
+        <dt>Protocol</dt>
+        <dd>{{if .UDP}}UDP, runs when the scan has UDP on{{else}}TCP{{end}}</dd>
+      </div>
     </dl>
   </div>
   {{if .References}}

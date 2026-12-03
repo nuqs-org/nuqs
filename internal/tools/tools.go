@@ -46,6 +46,7 @@ type CheckInfo struct {
 	Fix         string            `json:"fix"`
 	Ports       []int             `json:"ports"`
 	Services    []string          `json:"services"`
+	UDP         bool              `json:"udp,omitempty"`
 	References  []check.Reference `json:"references,omitempty"`
 }
 
@@ -146,6 +147,7 @@ func (s *Service) ListChecks() []CheckInfo {
 			Fix:         info.Fix,
 			Ports:       info.Ports,
 			Services:    info.Services,
+			UDP:         info.UDP,
 			References:  info.References,
 		})
 	}

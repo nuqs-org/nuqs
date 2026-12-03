@@ -6,13 +6,16 @@
 package checks
 
 import (
+	"github.com/nuqs-org/nuqs/checks/dnsopenresolver"
 	"github.com/nuqs-org/nuqs/checks/elasticsearchnoauth"
 	"github.com/nuqs-org/nuqs/checks/ftpanon"
 	"github.com/nuqs-org/nuqs/checks/httpdirlisting"
 	"github.com/nuqs-org/nuqs/checks/httpheaders"
 	"github.com/nuqs-org/nuqs/checks/memcachedexposed"
 	"github.com/nuqs-org/nuqs/checks/mongodbnoauth"
+	"github.com/nuqs-org/nuqs/checks/ntpmonlist"
 	"github.com/nuqs-org/nuqs/checks/redisnoauth"
+	"github.com/nuqs-org/nuqs/checks/snmpdefaultcommunity"
 	"github.com/nuqs-org/nuqs/checks/sshnoauth"
 	"github.com/nuqs-org/nuqs/checks/sshpasswordauth"
 	"github.com/nuqs-org/nuqs/checks/sshweakalgos"
@@ -24,13 +27,16 @@ import (
 // All returns a fresh list of every built-in check.
 func All() []check.Check {
 	return []check.Check{
+		dnsopenresolver.Check{},
 		elasticsearchnoauth.Check{},
 		ftpanon.Check{},
 		httpdirlisting.Check{},
 		httpheaders.Check{},
 		memcachedexposed.Check{},
 		mongodbnoauth.Check{},
+		ntpmonlist.Check{},
 		redisnoauth.Check{},
+		snmpdefaultcommunity.Check{},
 		sshnoauth.Check{},
 		sshpasswordauth.Check{},
 		sshweakalgos.Check{},

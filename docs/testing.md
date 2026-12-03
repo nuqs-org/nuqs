@@ -55,6 +55,14 @@ When a change is expected (a new check, a new image version), run
 commit it. In CI a failed run uploads the new report as the `lab-report`
 artifact, so you can also take it from there.
 
+### UDP lab
+
+The UDP checks have their own lab, `lab/udp/docker-compose.yml`, not part of
+the report test above since scanning UDP needs root. It runs a DNS resolver
+that answers anyone, an SNMP agent on "public" and ntpd 4.2.6 with monlist,
+on their real ports on 127.0.0.1. `sudo nuqs scan --udp -p 22 127.0.0.1`
+should find `dns-open-resolver`, `snmp-default-community` and `ntp-monlist`.
+
 ## Fuzz tests
 
 Anything that reads untrusted input has a fuzz test. Fuzzing throws millions of random inputs at it to find crashes.

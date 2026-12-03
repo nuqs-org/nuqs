@@ -157,7 +157,8 @@ The docs site exports to one PDF for submission.
 - [x] Only download what changed, keep the last good copy if a download fails or is corrupt
 - [x] `nuqs update --status` shows how fresh each source is
 - [ ] Retention setting: keep the last N runs per target
-- [ ] 5 checks: `dns-open-resolver`, `snmp-default-community`, `ntp-monlist`, `http-exposed-git`, `http-exposed-env`
+- [x] UDP checks: `dns-open-resolver`, `snmp-default-community`, `ntp-monlist`
+- [ ] 2 checks: `http-exposed-git`, `http-exposed-env`
 
 **Tests:** mapping tests on real Nmap XML from the lab, import tests for every feed on small saved samples (no network in tests), a corrupt download must never damage the existing data.
 **Done when:** every lab service has the right product and version, and `nuqs update` works both online and from saved files.
