@@ -92,10 +92,8 @@
           <div class="fixBody">
             <h3>How to fix</h3>
             {{range .Steps}}<div class="fixStep">
-              {{if .For}}<p class="fixFor">For {{.For}}</p>{{end}}
-              <p>{{.Text}}</p>
-              {{if .Command}}<div class="command"><code>{{.Command}}</code><button type="button" class="copy" data-fix="{{.Command}}" data-copy-label="Copy">Copy</button></div>
-              {{else}}<button type="button" class="copy" data-fix="{{.Text}}">Copy fix</button>{{end}}
+              <div>{{if .For}}<p class="fixFor">For {{.For}}</p>{{end}}<p>{{.Text}}</p></div>
+              <button type="button" class="copy" data-fix="{{.Text}}">Copy fix</button>
             </div>{{else}}<p class="subtle">No fix guidance available.</p>{{end}}
             <h3>Fixes {{len .Items}} {{if eq (len .Items) 1}}vulnerability{{else}}vulnerabilities{{end}}</h3>
             <ul class="fixItems">{{range .Items}}<li>

@@ -554,11 +554,10 @@ type fixRow struct {
 	Items        []fixItem // what it fixes, most urgent first
 }
 
-// fixStep is one thing to do. Command is the shell command at its end,
-// split out so it can be shown and copied on its own.
+// fixStep is one thing to do.
 type fixStep struct {
-	Text, Command string
-	For           string // which findings it's for, when a fix has more than one step
+	Text string
+	For  string // which findings it's for, when a fix has more than one step
 }
 
 // fixItem is one vulnerability a fix gets rid of, and where.
@@ -569,32 +568,12 @@ type fixItem struct {
 	rank                     model.Severity
 }
 
-// commandStarts are how the commands in our fixes begin.
-var commandStarts = []string{"sudo ", "apt ", "apt-get ", "dnf ", "yum ", "apk ", "zypper ", "brew "}
-
-// splitCommand splits "Upgrade glibc to 2.36: sudo apt install ..." into
-// the sentence and the command. Fixes without a command come back whole.
-func splitCommand(text string) (string, string) {
-	i := strings.LastIndex(text, ": ")
-	if i < 0 {
-		return text, ""
-	}
-	cmd := strings.TrimSpace(text[i+2:])
-	for _, start := range commandStarts {
-		if strings.HasPrefix(cmd, start) {
-			return text[:i] + ":", cmd
-		}
-	}
-	return text, ""
-}
-
 // fixSteps turns a group's instructions into steps, each text once. Most
 // groups have one: every CVE in a package has the same upgrade.
 func fixSteps(row fixRow) []fixStep {
 	var steps []fixStep
 	if row.SharedFix != "" {
-		text, cmd := splitCommand(row.SharedFix)
-		steps = append(steps, fixStep{Text: text, Command: cmd})
+		steps = append(steps, fixStep{Text: row.SharedFix})
 	}
 	var texts []string
 	titles := map[string][]string{}
@@ -609,8 +588,7 @@ func fixSteps(row fixRow) []fixStep {
 	}
 	label := len(texts) > 1 || len(steps) > 0
 	for _, t := range texts {
-		text, cmd := splitCommand(t)
-		step := fixStep{Text: text, Command: cmd}
+		step := fixStep{Text: t}
 		if label {
 			step.For = strings.Join(shortList(titles[t], 3), ", ")
 		}
