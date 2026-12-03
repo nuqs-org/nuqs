@@ -13,6 +13,7 @@ import (
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"html/template"
 	"io/fs"
@@ -367,6 +368,16 @@ type settingsData struct {
 	LocalNetworkAllowed bool
 	PingOnly            bool // Host discovery: no ports, no checks
 	Privileged          bool // Nmap can use ICMP, ARP and UDP
+
+	// The rest of the form, filled in from an earlier scan with ?again=.
+	Again             string // that scan's name, for the page heading
+	Name, Description string
+	Ports             string // the custom ports, when PortPreset is "custom"
+	UDP, Force        bool
+	Discovery         string
+	Timeout           string
+	Workers           int
+	SSHUser           string
 }
 
 func (h *Handler) settingsPage(w http.ResponseWriter, r *http.Request) {
@@ -386,6 +397,9 @@ func (h *Handler) settingsPage(w http.ResponseWriter, r *http.Request) {
 		LocalNetwork:    localNetwork(),
 		PingOnly:        id == "discover",
 		Privileged:      h.Service.CanSendRaw(),
+		Discovery:       "auto",
+		Timeout:         "30s",
+		Workers:         10,
 	}
 	if scope := tools.FormatAllowedScope(h.Service.AllowedScope); scope != "" {
 		data.ScopeHint = "You can scan this computer (127.0.0.1) and " + scope + "."
@@ -394,11 +408,52 @@ func (h *Handler) settingsPage(w http.ResponseWriter, r *http.Request) {
 	if id == "quick" {
 		data.PortPreset, data.LightVersion = "top100", true
 	}
+	if again := r.URL.Query().Get("again"); again != "" {
+		if s, ok := h.Scans.Get(again); ok {
+			fillAgain(&data, s.Again())
+		}
+	}
 	h.render(w, r, "settings.html", page{
 		Title: "New " + strings.ToLower(kinds[i].Name), Nav: "scans",
 		Crumbs: []crumb{{Label: "Scans", Href: "/scans"}, {Label: "New scan", Href: "/scans/new"}, {Label: kinds[i].Name}},
 		Data:   data,
 	})
+}
+
+// fillAgain fills the form in with an earlier scan's settings. A logged in
+// scan opens on Credentials, since its password has to be typed again.
+func fillAgain(data *settingsData, in tools.NewScan) {
+	st := in.Settings
+	data.Again, data.Name, data.Description = in.Name, in.Name, in.Description
+	data.Target = st.Target
+	data.LightVersion, data.UDP, data.Force = st.LightVersion, st.UDP, st.Force
+	data.SSHUser = st.SSHUser
+	if st.Discovery != "" {
+		data.Discovery = st.Discovery
+	} else if st.SkipPing {
+		data.Discovery = "off"
+	}
+	if st.Timeout != "" {
+		data.Timeout = st.Timeout
+	}
+	if st.Workers > 0 {
+		data.Workers = st.Workers
+	}
+	switch {
+	case st.Ports == "" && st.TopPorts == 100:
+		data.PortPreset = "top100"
+	case st.Ports == "":
+		data.PortPreset = "top1000"
+	case st.Ports == "80,443,8080,8443":
+		data.PortPreset = "web"
+	case st.Ports == "1-65535":
+		data.PortPreset = "all"
+	default:
+		data.PortPreset, data.Ports = "custom", st.Ports
+	}
+	if data.SSHUser != "" {
+		data.OpenSection = "credentials"
+	}
 }
 
 // --- One scan's results ---
@@ -712,6 +767,10 @@ type scanData struct {
 	TotalVulns int
 	Errors     []engine.CheckError
 	Details    []detail
+	// Scan again: the request as JSON, or a link to the filled in form when
+	// the password has to be typed again.
+	AgainJSON string
+	AgainForm string
 }
 
 func (h *Handler) canDeleteScan(r *http.Request, s tools.Scan) bool {
@@ -735,6 +794,14 @@ func (h *Handler) scanPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data := scanData{Scan: s, Tab: "hosts", Label: statusLabel(s), Class: statusClass(s), CanDelete: h.canDeleteScan(r, s), Counts: countOf(s.Report)}
+	if s.Status != tools.ScanRunning {
+		again := s.Again()
+		if again.Settings.SSHUser != "" {
+			data.AgainForm = "/scans/new/" + again.Kind + "?again=" + url.QueryEscape(s.ID)
+		} else if b, err := json.Marshal(again); err == nil {
+			data.AgainJSON = string(b)
+		}
+	}
 	query := r.URL.Query()
 	if query.Get("tab") == "vulns" {
 		data.Tab = "vulns"

@@ -591,3 +591,21 @@ func (m *Scans) sameScopeReports(scanID string) []diff.ScanReport {
 	}
 	return reports
 }
+
+// Again is the request that runs this scan again, with the same type,
+// targets and settings. The SSH password was never saved, so a logged in
+// scan needs it typed again before this can start.
+func (s Scan) Again() NewScan {
+	in := NewScan{Name: s.Name, Description: s.Description, Kind: s.Kind, Settings: s.Settings}
+	switch {
+	case s.Kind == "cli" && s.Settings.PingOnly:
+		in.Kind = "discover"
+	case s.Kind == "cli" || in.Kind == "":
+		in.Kind = "custom"
+	}
+	if len(s.Targets) > 0 {
+		in.Settings.Target = strings.Join(s.Targets, ", ")
+	}
+	in.Settings.SSHPassword = ""
+	return in
+}
