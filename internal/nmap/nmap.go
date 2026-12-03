@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -97,7 +98,9 @@ func discoveryArgs(opt Options) []string {
 // Targets must already be validated by the target package.
 func Args(targets []string, opt Options) []string {
 	if opt.PingOnly {
-		args := []string{"-sn", "-T4", "--stats-every", "2s", "-oX", "-"}
+		// nbstat asks each host for its NetBIOS name, so Windows PCs and
+		// file servers get a name even when DNS has none.
+		args := []string{"-sn", "--script", "nbstat", "-T4", "--stats-every", "2s", "-oX", "-"}
 		args = append(args, discoveryArgs(opt)...)
 		args = append(args, "--")
 		return append(args, targets...)
@@ -278,6 +281,29 @@ type xmlHost struct {
 			CPEs    []string `xml:"cpe"`         // like "cpe:/a:openbsd:openssh:9.6p1"
 		} `xml:"service"`
 	} `xml:"ports>port"`
+	Scripts []struct {
+		ID     string `xml:"id,attr"`
+		Output string `xml:"output,attr"`
+	} `xml:"hostscript>script"`
+}
+
+// netbiosName reads the name from nbstat's output, like
+// "NetBIOS name: DESKTOP-1, NetBIOS user: <unknown>, NetBIOS MAC: ...".
+func netbiosName(xh xmlHost) string {
+	for _, s := range xh.Scripts {
+		if s.ID != "nbstat" {
+			continue
+		}
+		_, rest, ok := strings.Cut(s.Output, "NetBIOS name: ")
+		if !ok {
+			continue
+		}
+		name, _, _ := strings.Cut(rest, ",")
+		if name = strings.TrimSpace(name); name != "" && name != "<unknown>" {
+			return name
+		}
+	}
+	return ""
 }
 
 // Parse reads Nmap XML and returns hosts that are up, with their open ports.
@@ -352,6 +378,12 @@ func toHost(xh xmlHost) (h model.Host, up bool, err error) {
 		if hn.Name != "" {
 			h.Hostnames = append(h.Hostnames, hn.Name)
 		}
+	}
+	if nb := netbiosName(xh); nb != "" && !slices.ContainsFunc(h.Hostnames, func(n string) bool {
+		short, _, _ := strings.Cut(n, ".")
+		return strings.EqualFold(short, nb)
+	}) {
+		h.Hostnames = append(h.Hostnames, nb)
 	}
 	for _, p := range xh.Ports {
 		if p.State.State != "open" {

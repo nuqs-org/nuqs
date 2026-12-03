@@ -357,6 +357,7 @@ type settingsData struct {
 	LightVersion        bool
 	OpenSection         string // the section shown first
 	SuggestedTarget     string
+	Target              string // filled in from ?target=, like from "Scan it"
 	ScopeHint           string
 	LocalNetwork        string
 	LocalNetworkAllowed bool
@@ -376,6 +377,7 @@ func (h *Handler) settingsPage(w http.ResponseWriter, r *http.Request) {
 		PortPreset:      "top1000",
 		OpenSection:     "basic",
 		SuggestedTarget: suggestedTarget(h.Service.AllowedScope),
+		Target:          strings.TrimSpace(r.URL.Query().Get("target")),
 		ScopeHint:       "You can scan this computer (127.0.0.1).",
 		LocalNetwork:    localNetwork(),
 		PingOnly:        id == "discover",
@@ -432,6 +434,7 @@ func countOf(rep *engine.Report) sevCounts {
 type hostRow struct {
 	Address   string
 	Hostnames []string
+	MAC       string // for hosts on the same network
 	Vendor    string // the network card maker, for hosts on the same network
 	Open      int
 	Counts    sevCounts
@@ -661,7 +664,7 @@ func (h *Handler) scanPage(w http.ResponseWriter, r *http.Request) {
 		data.Errors = rep.Errors
 		data.Fixes = groupByFix(rep.Findings, h.Service.Checks())
 		for _, host := range rep.Hosts {
-			row := hostRow{Address: host.Address, Hostnames: host.Hostnames, Vendor: host.Vendor, Open: len(host.Services)}
+			row := hostRow{Address: host.Address, Hostnames: host.Hostnames, MAC: host.MAC, Vendor: host.Vendor, Open: len(host.Services)}
 			for _, f := range rep.Findings {
 				if f.Host == host.Address {
 					row.Counts.add(f.Severity)
@@ -799,6 +802,7 @@ func statusClass(s tools.Scan) string {
 type hostData struct {
 	ScanID   string
 	ScanName string
+	PingOnly bool // a host discovery scan, so no ports or findings
 	Host     model.Host
 	Findings []model.Finding
 	Errors   []engine.CheckError
@@ -817,7 +821,7 @@ func (h *Handler) hostPage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	data := hostData{ScanID: s.ID, ScanName: s.Name, Host: s.Report.Hosts[i]}
+	data := hostData{ScanID: s.ID, ScanName: s.Name, PingOnly: s.Settings.PingOnly, Host: s.Report.Hosts[i]}
 	for _, f := range s.Report.Findings {
 		if f.Host == addr {
 			data.Findings = append(data.Findings, f)

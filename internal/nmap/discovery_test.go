@@ -62,8 +62,30 @@ func TestUDPArgs(t *testing.T) {
 
 func TestPingOnlyArgs(t *testing.T) {
 	got := Args([]string{"10.0.0.0/24"}, Options{PingOnly: true, Ports: "22", UDPPorts: "53", Privileged: true, Discovery: DiscoveryARP})
-	want := []string{"-sn", "-T4", "--stats-every", "2s", "-oX", "-", "-PR", "--", "10.0.0.0/24"}
+	want := []string{"-sn", "--script", "nbstat", "-T4", "--stats-every", "2s", "-oX", "-", "-PR", "--", "10.0.0.0/24"}
 	if !slices.Equal(got, want) {
 		t.Errorf("Args = %q\nwant  %q", got, want)
+	}
+}
+
+func TestNetBIOSName(t *testing.T) {
+	xml := `<nmaprun>
+<host><status state="up"/><address addr="10.0.0.5" addrtype="ipv4"/>
+<hostscript><script id="nbstat" output="NetBIOS name: DESKTOP-7Q, NetBIOS user: &lt;unknown&gt;, NetBIOS MAC: aa:bb:cc:dd:ee:ff"/></hostscript></host>
+<host><status state="up"/><address addr="10.0.0.6" addrtype="ipv4"/><hostnames><hostname name="nas.lan"/></hostnames>
+<hostscript><script id="nbstat" output="NetBIOS name: NAS, NetBIOS user: &lt;unknown&gt;"/></hostscript></host>
+<host><status state="up"/><address addr="10.0.0.7" addrtype="ipv4"/>
+<hostscript><script id="nbstat" output="NetBIOS name: &lt;unknown&gt;, NetBIOS user: x"/><script id="other" output="NetBIOS name: NOPE,"/></hostscript></host>
+</nmaprun>`
+	hosts, err := Parse(strings.NewReader(xml))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := [][]string{hosts[0].Hostnames, hosts[1].Hostnames, hosts[2].Hostnames}
+	want := [][]string{{"DESKTOP-7Q"}, {"nas.lan"}, nil}
+	for i := range want {
+		if !slices.Equal(got[i], want[i]) {
+			t.Errorf("host %d names %q, want %q", i, got[i], want[i])
+		}
 	}
 }

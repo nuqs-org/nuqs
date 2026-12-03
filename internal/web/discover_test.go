@@ -7,6 +7,7 @@ import (
 	"io"
 	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -34,9 +35,22 @@ func TestDiscoverHosts(t *testing.T) {
 		t.Errorf("nmap args %q", r.args)
 	}
 	_, body := get(t, h, "/scans/"+s.ID)
-	mustContain(t, "discover scan", body, "Host discovery", "Raspberry Pi Foundation", "TCP ping", "None, only finds hosts")
+	mustContain(t, "discover scan", body, "Host discovery", "Raspberry Pi Foundation", "B8:27:EB:12:34:56", "TCP ping",
+		"None, only finds hosts", `class="wide">Maker</th>`, `href="/scans/new/full?target=127.0.0.1"`)
+	for _, gone := range []string{"Vulnerabilities", "Open ports", "class=\"donut\"", "sevbar"} {
+		if strings.Contains(body, gone) {
+			t.Errorf("a host discovery scan shouldn't show %s", gone)
+		}
+	}
+	_, body = get(t, h, "/scans")
+	mustContain(t, "scans list", body, "1 host up")
 	_, body = get(t, h, "/scans/"+s.ID+"/hosts/127.0.0.1")
-	mustContain(t, "host page", body, "B8:27:EB:12:34:56")
+	mustContain(t, "host page", body, "B8:27:EB:12:34:56", "Scan this host")
+	if strings.Contains(body, "Open ports") {
+		t.Error("host page of a host discovery scan shouldn't list ports")
+	}
+	_, body = get(t, h, "/scans/new/full?target=10.0.0.5")
+	mustContain(t, "prefilled target", body, `value="10.0.0.5"`)
 }
 
 // argsRunner writes xml and keeps the arguments Nmap got.

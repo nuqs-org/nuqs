@@ -26,7 +26,7 @@
         </label>
         <div class="field">
           <label for="target">Targets</label>
-          <input id="target" required placeholder="{{.SuggestedTarget}}" autocomplete="off" spellcheck="false" aria-describedby="targetInfo scope">
+          <input id="target" required value="{{.Target}}" placeholder="{{.SuggestedTarget}}" autocomplete="off" spellcheck="false" aria-describedby="targetInfo scope">
           <p id="targetInfo" class="targetInfo" aria-live="polite"></p>
           <small id="scope">An IP, a range like 10.0.0.1-20, a network like 10.0.0.0/24 or a hostname. {{.ScopeHint}}</small>
           {{if .LocalNetwork}}{{if .LocalNetworkAllowed}}<button type="button" id="useNetwork" class="linkButton" data-network="{{.LocalNetwork}}">Use my network ({{.LocalNetwork}})</button>{{else}}<small class="networkHint">To scan your network, start Nuqs with <code>nuqs serve --allow {{.LocalNetwork}}</code></small>{{end}}{{end}}

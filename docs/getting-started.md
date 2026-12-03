@@ -148,7 +148,7 @@ ICMP, ARP and UDP send raw packets, which needs root. Run `sudo nuqs serve` or `
 
 Pick **Scan every address** (`-Pn`) when you know a host is there but it answers nothing, it's slower on big ranges.
 
-The **Host discovery** scan only does this step, so it takes seconds and lists each device. On your own network it also shows the MAC address and who made the network card, like "Raspberry Pi" or "TP-Link".
+The **Host discovery** scan only does this step, so it takes seconds and lists each device with its name. Names come from your DNS and from Windows file sharing (NetBIOS). On your own network it also shows the MAC address and who made the network card, like "Raspberry Pi" or "TP-Link". "Scan it" starts a full scan of that one host.
 
 ### UDP
 
