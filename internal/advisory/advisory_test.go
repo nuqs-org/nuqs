@@ -216,3 +216,37 @@ func TestIdentify(t *testing.T) {
 		}
 	}
 }
+
+// One upgrade to the newest fixed version fixes every CVE on a service, so
+// they all say that one, like OpenSSH 8.1p1 with dozens of CVEs.
+func TestOneFixPerService(t *testing.T) {
+	db := New()
+	add := func(id string, af Affected) {
+		af.Product = "openbsd:openssh"
+		db.Advisories[id] = &Advisory{ID: id, Severity: model.High, Affects: []Affected{af}}
+	}
+	add("CVE-1", Affected{EndExcl: "8.4"})
+	add("CVE-2", Affected{EndIncl: "9.8"})
+	add("CVE-3", Affected{EndExcl: "9.6"})
+	add("CVE-4", Affected{Version: "8.1p1"}) // no fixed version in the data
+	ssh := model.Service{Port: 22, Protocol: "tcp", Name: "ssh", Product: "OpenSSH", Version: "8.1p1"}
+
+	check := func(n int, want string) {
+		t.Helper()
+		db.index()
+		fs := db.Match("h", ssh)
+		if len(fs) != n {
+			t.Fatalf("%d findings, want %d", len(fs), n)
+		}
+		for _, f := range fs {
+			if f.Fix != want {
+				t.Errorf("%s: fix %q, want %q", f.CheckID, f.Fix, want)
+			}
+		}
+	}
+	check(4, "Upgrade OpenSSH to a version newer than 9.8.")
+	add("CVE-5", Affected{EndExcl: "9.8"}) // the same version, "newer than" still wins
+	check(5, "Upgrade OpenSSH to a version newer than 9.8.")
+	add("CVE-6", Affected{EndExcl: "10.6"})
+	check(6, "Upgrade OpenSSH to 10.6 or later.")
+}

@@ -216,6 +216,7 @@ func (db *DB) Match(host string, svc model.Service) []model.Finding {
 	label := productLabel(svc)
 	var out []model.Finding
 	seen := map[string]bool{}
+	var best Affected // the fix that's newest, so it fixes every CVE here
 	for _, key := range keys {
 		scheme := schemeFor(key)
 		for _, a := range db.byProduct[key] {
@@ -229,13 +230,52 @@ func (db *DB) Match(host string, svc model.Service) []model.Finding {
 				if ok, why := af.matches(scheme, ver); ok {
 					seen[a.ID] = true
 					out = append(out, a.finding(host, svc, label, ver, why, af))
+					if laterFix(scheme, af, best) {
+						best = af
+					}
 					break
 				}
 			}
 		}
 	}
+	// One upgrade to the newest fixed version fixes every CVE on this
+	// service, so each says that one. Then By fix shows it once. A CVE
+	// whose data names no fixed version is fixed by it too.
+	if best.EndExcl != "" || best.EndIncl != "" {
+		fix := fixFor(label, best)
+		for i := range out {
+			out[i].Fix = fix
+		}
+	}
 	slices.SortFunc(out, func(x, y model.Finding) int { return cmp.Compare(x.CheckID, y.CheckID) })
 	return out
+}
+
+// laterFix reports whether af's fixed version is newer than best's. "Newer
+// than 9.8" beats "9.8 or later". Ones without a fixed version never win.
+func laterFix(scheme version.Scheme, af, best Affected) bool {
+	v, incl := fixBound(af)
+	if v == "" {
+		return false
+	}
+	bv, bincl := fixBound(best)
+	if bv == "" {
+		return true
+	}
+	c, err := scheme.Compare(v, bv)
+	if err != nil {
+		return false
+	}
+	return c > 0 || c == 0 && incl && !bincl
+}
+
+// fixBound is the version a CVE is fixed after, and whether that version
+// itself is still affected ("newer than 9.8") or already fixed ("9.8 or later").
+func fixBound(af Affected) (string, bool) {
+	if af.EndExcl != "" {
+		return af.EndExcl, false
+	}
+	return af.EndIncl, af.EndIncl != ""
 }
 
 // finding turns one CVE match into a finding.
