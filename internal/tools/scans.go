@@ -199,6 +199,9 @@ func (m *Scans) Start(in NewScan) (Scan, error) {
 		changed: make(chan struct{}),
 	}
 	e.tracker = progress.New(e.scan.Started)
+	if valid.PingOnly {
+		e.tracker = progress.NewPingOnly(e.scan.Started)
+	}
 	m.list = append([]*entry{e}, m.list...)
 	m.trim()
 	go m.run(ctx, e, valid)

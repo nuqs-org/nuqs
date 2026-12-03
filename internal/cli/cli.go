@@ -266,7 +266,7 @@ func (a *App) scan(ctx context.Context, args []string) int {
 	var live *liveStatus
 	started := time.Now()
 	if a.LiveProgress {
-		live = newLiveStatus(a.Stderr, time.Now)
+		live = newLiveStatus(a.Stderr, time.Now, *pingOnly)
 		go live.tick(time.Second)
 		onEvent = live.event
 	}

@@ -44,7 +44,7 @@ func lastLine(out string) string {
 func TestLiveStatusLine(t *testing.T) {
 	var buf bytes.Buffer
 	clock := &fakeClock{t: time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC)}
-	l := newLiveStatus(&buf, clock.now)
+	l := newLiveStatus(&buf, clock.now, false)
 
 	l.event(engine.Event{Kind: engine.DiscoveryStarted})
 	if got := lastLine(buf.String()); got != "  0% ░░░░░░░░░░░░░░░░░░░░  Starting Nmap" {

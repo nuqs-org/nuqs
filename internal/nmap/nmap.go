@@ -99,8 +99,9 @@ func discoveryArgs(opt Options) []string {
 func Args(targets []string, opt Options) []string {
 	if opt.PingOnly {
 		// nbstat asks each host for its NetBIOS name, so Windows PCs and
-		// file servers get a name even when DNS has none.
-		args := []string{"-sn", "--script", "nbstat", "-T4", "--stats-every", "2s", "-oX", "-"}
+		// file servers get a name even when DNS has none. A host that never
+		// answers costs 10s at most.
+		args := []string{"-sn", "--script", "nbstat", "--script-timeout", "10s", "-T4", "--stats-every", "2s", "-oX", "-"}
 		args = append(args, discoveryArgs(opt)...)
 		args = append(args, "--")
 		return append(args, targets...)

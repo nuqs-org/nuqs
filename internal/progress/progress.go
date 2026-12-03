@@ -14,6 +14,10 @@
 //     steps start again from 0% for each batch. We can't know how many
 //     batches are left, so each new batch fills half of what's left of
 //     Nmap's part. The bar keeps moving, just slower, instead of stalling.
+//   - A host discovery scan (ping only) has no ports and no checks, so the
+//     whole bar is finding hosts, then names, then asking each for its
+//     NetBIOS name. Otherwise it would sit near 8% and the time left would
+//     be ten times too long.
 //   - The bar never goes backwards, and stays below 100% until the scan is done.
 //   - Time left comes from how fast the bar has moved so far, smoothed so it
 //     doesn't jump around, and it counts down between updates.
@@ -46,10 +50,20 @@ var steps = []step{
 	{"scan", "Scanning ports", 0.10, 0.55},
 }
 
+// pingSteps are the steps of a host discovery scan.
+var pingSteps = []step{
+	{"ping", "Finding live hosts", 0, 0.75},
+	{"dns", "Looking up host names", 0.75, 0.85},
+	{"nse", "Asking hosts for their names", 0.85, 1},
+	{"script", "Asking hosts for their names", 0.85, 1},
+}
+
 // Tracker follows one scan. Feed it every event with Add. It's not safe for
 // use from more than one goroutine at a time, callers lock around it.
 type Tracker struct {
 	started     time.Time
+	steps       []step  // steps or pingSteps
+	share       float64 // how much of the bar Nmap gets
 	nmap        float64 // how far Nmap is, 0 to 1
 	lastStep    int     // index in steps of the last step Nmap was on, to spot a new batch
 	batchFrom   float64 // where the current batch starts in Nmap's part
@@ -68,7 +82,14 @@ type Tracker struct {
 
 // New starts tracking a scan that started at now.
 func New(now time.Time) *Tracker {
-	return &Tracker{started: now, step: "Starting Nmap", lastStep: -1, batchSize: 1}
+	return &Tracker{started: now, steps: steps, share: nmapShare, step: "Starting Nmap", lastStep: -1, batchSize: 1}
+}
+
+// NewPingOnly tracks a host discovery scan, which is all Nmap.
+func NewPingOnly(now time.Time) *Tracker {
+	t := New(now)
+	t.steps, t.share = pingSteps, 1
+	return t
 }
 
 // Add takes one scan event, at time now.
@@ -76,11 +97,11 @@ func (t *Tracker) Add(ev engine.Event, now time.Time) {
 	switch ev.Kind {
 	case engine.ScanProgress:
 		task := strings.ToLower(ev.Progress.Task)
-		for i, s := range steps {
+		for i, s := range t.steps {
 			if !strings.Contains(task, s.match) {
 				continue
 			}
-			if t.lastStep >= 0 && s.lo < steps[t.lastStep].lo {
+			if t.lastStep >= 0 && s.lo < t.steps[t.lastStep].lo {
 				// An earlier step again: Nmap moved on to the next batch of hosts.
 				t.batchFrom = t.nmap
 				t.batchSize = (1 - t.nmap) / 2
@@ -122,7 +143,7 @@ func (t *Tracker) update(now time.Time) {
 	case t.checksTotal > 0:
 		checks = float64(t.checksDone) / float64(t.checksTotal)
 	}
-	f := nmapShare*t.nmap + (1-nmapShare)*checks
+	f := t.share*t.nmap + (1-t.share)*checks
 	if !t.done {
 		f = math.Min(f, 0.99)
 	} else {

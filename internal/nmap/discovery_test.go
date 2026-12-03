@@ -62,7 +62,7 @@ func TestUDPArgs(t *testing.T) {
 
 func TestPingOnlyArgs(t *testing.T) {
 	got := Args([]string{"10.0.0.0/24"}, Options{PingOnly: true, Ports: "22", UDPPorts: "53", Privileged: true, Discovery: DiscoveryARP})
-	want := []string{"-sn", "--script", "nbstat", "-T4", "--stats-every", "2s", "-oX", "-", "-PR", "--", "10.0.0.0/24"}
+	want := []string{"-sn", "--script", "nbstat", "--script-timeout", "10s", "-T4", "--stats-every", "2s", "-oX", "-", "-PR", "--", "10.0.0.0/24"}
 	if !slices.Equal(got, want) {
 		t.Errorf("Args = %q\nwant  %q", got, want)
 	}
