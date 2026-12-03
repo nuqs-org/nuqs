@@ -64,6 +64,7 @@ make lint           # golangci-lint (including doc comments)
 make integration    # real-Nmap integration test
 make docs-serve     # docs website at http://127.0.0.1:8000 (make docs to build strictly)
 make lab            # Docker loopback lab against lab/expected-report.json
+make lab-udp        # UDP lab (needs sudo): the UDP checks must all find something
 ```
 
 Adding a check? See [Writing a check](docs/writing-a-check.md). Everything else: [Contributing](docs/contributing.md). Found a security bug? See [Security](SECURITY.md).

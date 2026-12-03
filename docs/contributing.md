@@ -20,6 +20,7 @@ The `Makefile` holds the commands used both locally and in CI. Run `make` (or `m
 | `make lint` | Run `golangci-lint` (including doc comment checks) |
 | `make docs` | Build the docs site strictly into `site/` (use `make docs-serve` for live preview) |
 | `make lab` | Run the Docker loopback lab and compare against `lab/expected-report.json` |
+| `make lab-udp` | Run the UDP lab, scan it with sudo and check the three UDP checks find it |
 | `make integration` | Run the real-Nmap integration test |
 
 On Windows, `make build`, `make test`, `make vet`, `make lint` and `make clean` work in both Git Bash / MSYS2 and native PowerShell or CMD (with `mingw32-make`). `make docs` and `make lab` need Bash (Git Bash, MSYS2 or WSL).

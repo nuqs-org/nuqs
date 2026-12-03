@@ -60,8 +60,11 @@ artifact, so you can also take it from there.
 The UDP checks have their own lab, `lab/udp/docker-compose.yml`, not part of
 the report test above since scanning UDP needs root. It runs a DNS resolver
 that answers anyone, an SNMP agent on "public" and ntpd 4.2.6 with monlist,
-on their real ports on 127.0.0.1. `sudo nuqs scan --udp -p 22 127.0.0.1`
-should find `dns-open-resolver`, `snmp-default-community` and `ntp-monlist`.
+on their real ports on 127.0.0.1. `make lab-udp` starts it, scans it with
+the UDP option (with sudo, it asks for your password) and fails unless
+`dns-open-resolver`, `snmp-default-community` and `ntp-monlist` all find
+something. It checks which checks fired, not a whole saved report, since UDP
+answers and the DNS lookup vary between runs. CI runs it as the UDP lab job.
 
 ## Fuzz tests
 
@@ -89,6 +92,7 @@ Every push and PR runs:
 | Fuzz (short) | a fuzz target crashes in 30 seconds |
 | Integration | the real Nmap scan doesn't find what it should |
 | Lab report | the built CLI’s report for the lab differs from the saved JSON |
+| UDP lab | a UDP check finds nothing on the UDP lab (an open resolver, SNMP on "public", ntpd with monlist) |
 | Build | the binary doesn't build or `nuqs version` fails |
 | govulncheck | a known vulnerability affects our code or Go version |
 | Docs | the website doesn't build (broken links and so on) |
