@@ -170,6 +170,21 @@ if (tryScan) {
   };
 }
 
+// "Scan again" on a scan page: the same settings, a new scan.
+const scanAgain = byId("scanAgain");
+if (scanAgain) {
+  scanAgain.onclick = () => {
+    scanAgain.disabled = true;
+    scanAgain.textContent = "Starting…";
+    startScan(JSON.parse(scanAgain.dataset.again)).catch(err => {
+      byId("againError").textContent = err.message;
+      byId("againError").hidden = false;
+      scanAgain.disabled = false;
+      scanAgain.textContent = "Scan again";
+    });
+  };
+}
+
 // --- New scan settings ---
 
 // Rough count of how many addresses a target covers, using the same rules

@@ -54,6 +54,8 @@ The main screen. Three tabs:
 
 A short **since last scan** line at the top: "2 new, 3 fixed, 10 still open".
 
+**Scan again** starts a new scan with the same type, targets and settings, so fixing something and checking it's gone is one click. A logged in scan opens the new scan form filled in instead, since the SSH password is never saved.
+
 Finished scans can be exported as JSON, a self-contained printable HTML report,
 PDF or spreadsheet-ready CSV. Admins and the user who started a scan can remove
 a finished, stopped or failed scan with the **Delete** button and its

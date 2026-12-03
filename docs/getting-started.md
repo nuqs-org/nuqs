@@ -220,6 +220,7 @@ Then open http://127.0.0.1:9002. On the first start (when no accounts exist yet)
 - **Team accounts & roles:** admins can open **Users** in the sidebar to add teammates (`admin` or `user`), change roles and issue one-time password reset codes. If someone is locked out, run `./nuqs user reset-password <username>` on the server machine to print a new one-time code.
 - **Listening on the network (HTTPS):** plain HTTP only listens on this computer (`127.0.0.1` / `localhost`). To let teammates connect from their laptops over HTTPS, start with `./nuqs serve --addr 0.0.0.0:9002 --tls-self-signed` (or pass `--tls-cert` and `--tls-key`).
 - **Allowed scan targets:** by default it only scans this computer (`127.0.0.0/8`). To scan your network too, start it with `./nuqs serve --allow 192.168.1.0/24`. This computer stays allowed either way, so the Docker lab always works.
+- **Scan again** on a finished scan runs it again with the same settings, then the "since last scan" line says what's new and what's fixed. For a logged in scan it opens the form filled in, because the SSH password has to be typed again.
 - One scan runs at a time. Every scan and account is saved in `nuqs.db`, so they're still there after a restart, and the CLI and the web UI share the same history.
 
 ## Other commands
