@@ -332,6 +332,7 @@ dialog .formError {margin-top:10px}
 .fixItem {min-width:0;overflow-wrap:anywhere}
 .fixItem .badge {margin-left:6px;min-width:0}
 .fixOn {margin:10px 0 0;font-size:12px;color:var(--sub)}
+.fixCard summary > .badge,.fixItems .badge {min-width:64px;text-align:center}
 .fixHosts {font-size:12px;color:var(--sub);text-align:right}
 @media(max-width:700px){.fixCard summary {grid-template-columns:auto 1fr auto}.fixMeta {grid-column:2/3}.fixItems li {grid-template-columns:auto 1fr}.fixHosts {grid-column:2/3;text-align:left}}
 .findingFilters {display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:14px 0 12px}
@@ -389,4 +390,3 @@ dialog .formError {margin-top:10px}
 .feedJob {margin-top:22px;padding:16px 18px;border-radius:var(--radius);background:var(--panel);box-shadow:var(--shadow)}
 .feedJob h2 {margin:0 0 8px;font-size:15px}
 .feedLog {margin:0;padding:10px 12px;border-radius:8px;background:var(--field);font:12px/1.5 var(--mono);white-space:pre-wrap;max-height:180px;overflow:auto}
-.fixCard summary > .badge,.fixItems .badge {min-width:64px;text-align:center}
