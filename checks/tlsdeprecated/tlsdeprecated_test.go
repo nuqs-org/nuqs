@@ -48,6 +48,17 @@ func TestInfo(t *testing.T) {
 		t.Fatal(err)
 	}
 	in := Check{}.Info()
+	for _, s := range []model.Service{
+		{Port: 465, Name: "smtp", Tunnel: "ssl"},
+		{Port: 993, Name: "imap", Tunnel: "ssl"},
+		{Port: 995, Name: "pop3", Tunnel: "ssl"},
+		{Port: 636, Name: "ldap", Tunnel: "ssl"},
+		{Port: 990, Name: "ftp", Tunnel: "ssl"},
+	} {
+		if !check.Applies(in, s) {
+			t.Errorf("should dispatch TLS check for %+v", s)
+		}
+	}
 	for _, s := range []model.Service{{Port: 443}, {Port: 8443, Name: "https-alt"}, {Port: 8080, Name: "http", Tunnel: "ssl"}, {Port: 993, Name: "imaps"}} {
 		if !check.Applies(in, s) {
 			t.Errorf("should apply to %+v", s)

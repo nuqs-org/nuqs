@@ -46,7 +46,9 @@ func (Check) Info() check.Info {
 		Fix:              "Allow only TLS 1.2 and 1.3. In nginx set ssl_protocols TLSv1.2 TLSv1.3; in Apache set SSLProtocol -all +TLSv1.2 +TLSv1.3.",
 		RemediationTitle: "Disable older TLS versions",
 		Ports:            []int{443, 465, 636, 993, 995, 8443},
-		Services:         append([]string{"http", "http-alt", "http-proxy"}, tlsNames...),
+		// Nmap keeps the base service name for SSL tunnels. Run checks the
+		// tunnel before connecting, so plaintext variants are safely skipped.
+		Services: append([]string{"http", "http-alt", "http-proxy", "smtp", "imap", "pop3", "ldap", "ftp"}, tlsNames...),
 		References: []check.Reference{
 			{Title: "RFC 8996: Deprecating TLS 1.0 and TLS 1.1", URL: "https://datatracker.ietf.org/doc/html/rfc8996"},
 			{Title: "CVE-2011-3389: TLS 1.0 CBC IV Attack (BEAST)", URL: "https://nvd.nist.gov/vuln/detail/CVE-2011-3389"},
