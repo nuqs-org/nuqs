@@ -20,6 +20,8 @@ const maxPacket = 35000
 // direction holds the state for one way of the connection.
 type direction struct {
 	blockSize int
+	aead      cipher.AEAD
+	nonce     []byte
 	stream    cipher.Stream    // nil before the key exchange
 	mac       func() hash.Hash // nil before the key exchange
 	macKey    []byte
@@ -37,6 +39,9 @@ func (d *direction) macOf(packet []byte) []byte {
 func (c *conn) writePacket(payload []byte) error {
 	d := &c.out
 	pad := d.blockSize - (5+len(payload))%d.blockSize
+	if d.aead != nil {
+		pad = d.blockSize - (1+len(payload))%d.blockSize
+	}
 	if pad < 4 {
 		pad += d.blockSize
 	}
@@ -46,6 +51,13 @@ func (c *conn) writePacket(payload []byte) error {
 	padding := make([]byte, pad)
 	_, _ = rand.Read(padding)
 	packet = append(packet, padding...)
+	if d.aead != nil {
+		packet = d.aead.Seal(packet[:4], d.nonce, packet[4:], packet[:4])
+		d.advanceNonce()
+		d.seq++
+		_, err := c.nc.Write(packet)
+		return err
+	}
 
 	var mac []byte
 	if d.stream != nil {
@@ -59,6 +71,9 @@ func (c *conn) writePacket(payload []byte) error {
 
 func (c *conn) readPacket() ([]byte, error) {
 	d := &c.in
+	if d.aead != nil {
+		return c.readGCM()
+	}
 	first := make([]byte, d.blockSize)
 	if _, err := io.ReadFull(c.r, first); err != nil {
 		return nil, err
@@ -92,4 +107,41 @@ func (c *conn) readPacket() ([]byte, error) {
 		return nil, fmt.Errorf("bad padding length %d", pad)
 	}
 	return packet[5 : len(packet)-pad], nil
+}
+
+// advanceNonce increments only the invocation counter, preserving the fixed salt.
+func (d *direction) advanceNonce() {
+	for i := len(d.nonce) - 1; i >= 4; i-- {
+		d.nonce[i]++
+		if d.nonce[i] != 0 {
+			break
+		}
+	}
+}
+
+func (c *conn) readGCM() ([]byte, error) {
+	d := &c.in
+	header := make([]byte, 4)
+	if _, err := io.ReadFull(c.r, header); err != nil {
+		return nil, err
+	}
+	n := binary.BigEndian.Uint32(header)
+	if n < 16 || n > maxPacket || n%uint32(d.blockSize) != 0 {
+		return nil, fmt.Errorf("bad packet length %d", n)
+	}
+	sealed := make([]byte, int(n)+d.aead.Overhead())
+	if _, err := io.ReadFull(c.r, sealed); err != nil {
+		return nil, err
+	}
+	plain, err := d.aead.Open(nil, d.nonce, sealed, header)
+	if err != nil {
+		return nil, err
+	}
+	d.advanceNonce()
+	d.seq++
+	pad := int(plain[0])
+	if pad < 4 || 1+pad >= len(plain) {
+		return nil, fmt.Errorf("bad padding length %d", pad)
+	}
+	return plain[1 : len(plain)-pad], nil
 }
