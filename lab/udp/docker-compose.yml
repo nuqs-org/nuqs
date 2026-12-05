@@ -1,0 +1,19 @@
+# UDP services with the problems the UDP checks look for. 127.0.0.1 only, never expose it.
+# They use the real ports, so the UDP option finds them. Scanning UDP needs root.
+#
+#   docker compose -f lab/udp/docker-compose.yml -p nuqs-udp-lab up -d --build
+#   sudo nuqs scan --udp -p 22 127.0.0.1
+#   docker compose -f lab/udp/docker-compose.yml -p nuqs-udp-lab down --rmi local
+#
+# If a port is taken on your machine (53, 123 or 161), stop what uses it or leave that service out.
+services:
+  dns:    # dnsmasq looking up any name for anyone: dns-open-resolver
+    build: ./dns
+    ports: ["127.0.0.1:53:53/udp"]
+  snmp:   # net-snmp with the "public" community: snmp-default-community
+    build: ./snmp
+    ports: ["127.0.0.1:161:161/udp"]
+  ntp:    # ntpd 4.2.6 with monlist on: ntp-monlist (CVE-2013-5211)
+    build: ./ntp
+    platform: linux/amd64   # the old Debian image is amd64 only, runs emulated on Apple Silicon
+    ports: ["127.0.0.1:123:123/udp"]

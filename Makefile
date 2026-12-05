@@ -23,7 +23,7 @@ INDENT        := $(EMPTY)  $(EMPTY)
 
 .DEFAULT_GOAL := help
 
-.PHONY: help build test coverage integration fmt fmt-check vet lint docs docs-serve lab lab-update clean
+.PHONY: help build test coverage integration fmt fmt-check vet lint docs docs-serve lab lab-update lab-udp clean
 
 help:
 	$(info Common targets:)
@@ -38,6 +38,7 @@ help:
 	$(info $(INDENT)make docs-serve   preview the docs site locally at http://127.0.0.1:8000)
 	$(info $(INDENT)make lab          run the Docker loopback lab and compare against expected JSON)
 	$(info $(INDENT)make lab-update   refresh lab/expected-report.json from the lab)
+	$(info $(INDENT)make lab-udp      run the UDP lab with sudo and check the UDP checks find it)
 	$(info $(INDENT)make clean        remove build, coverage and docs build outputs)
 	@:
 
@@ -92,6 +93,9 @@ lab:
 
 lab-update:
 	$(BASH) scripts/lab.sh --update
+
+lab-udp:
+	$(BASH) scripts/lab-udp.sh
 
 clean:
 ifdef USING_CMD

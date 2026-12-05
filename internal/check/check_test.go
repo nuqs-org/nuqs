@@ -28,9 +28,19 @@ func good(id string) stub {
 	}}
 }
 
-func TestAppliesSkipsUDP(t *testing.T) {
-	if Applies(Info{}, model.Service{Port: 53, Protocol: "udp", Name: "domain"}) {
-		t.Error("checks talk TCP, they must not run on UDP services")
+func TestAppliesByProtocol(t *testing.T) {
+	dnsUDP := model.Service{Port: 53, Protocol: "udp", Name: "domain"}
+	dnsTCP := model.Service{Port: 53, Protocol: "tcp", Name: "domain"}
+	tcpCheck := Info{Ports: []int{53}}
+	udpCheck := Info{Ports: []int{53}, UDP: true}
+	if Applies(tcpCheck, dnsUDP) || !Applies(tcpCheck, dnsTCP) {
+		t.Error("TCP checks run on TCP services only")
+	}
+	if !Applies(udpCheck, dnsUDP) || Applies(udpCheck, dnsTCP) {
+		t.Error("UDP checks run on UDP services only")
+	}
+	if Applies(Info{}, dnsUDP) {
+		t.Error("a check for every service still means every TCP service")
 	}
 }
 
