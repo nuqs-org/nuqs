@@ -6,10 +6,13 @@
 // Nothing is read from inside the databases and nothing is changed.
 //
 // It uses the OP_MSG message format, which MongoDB 3.6 and newer understand.
+// When Nmap identifies an SSL tunnel, the same probe runs over TLS. Certificate
+// verification is skipped because this check tests access control, not trust.
 package mongodbnoauth
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -57,9 +60,6 @@ func (Check) Info() check.Info {
 
 // Run sends listDatabases and reports a finding if the server answers with a list.
 func (Check) Run(ctx context.Context, t check.Target) (*check.Result, error) {
-	if t.Service.Tunnel == "ssl" {
-		return nil, fmt.Errorf("MongoDB over TLS isn't supported yet")
-	}
 	var d net.Dialer
 	conn, err := d.DialContext(ctx, "tcp", t.Address())
 	if err != nil {
@@ -72,8 +72,17 @@ func (Check) Run(ctx context.Context, t check.Target) (*check.Result, error) {
 		_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
 	}
 	// Close the connection if ctx is cancelled, which unblocks any read.
-	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	rawConn := conn
+	stop := context.AfterFunc(ctx, func() { _ = rawConn.Close() })
 	defer stop()
+	if t.Service.Tunnel == "ssl" {
+		// Probe access control even on self-signed or expired certificates.
+		secure := tls.Client(conn, &tls.Config{ServerName: t.Host, InsecureSkipVerify: true})
+		if err := secure.HandshakeContext(ctx); err != nil {
+			return nil, fmt.Errorf("MongoDB TLS handshake: %w", err)
+		}
+		conn = secure
+	}
 
 	id := rand.Int32()
 	cmd := encode(

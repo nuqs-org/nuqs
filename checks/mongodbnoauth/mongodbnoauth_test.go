@@ -4,9 +4,11 @@ package mongodbnoauth
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/binary"
 	"io"
 	"net"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
@@ -220,10 +222,34 @@ func TestOtherErrors(t *testing.T) {
 	}
 }
 
-func TestTLSNotSupported(t *testing.T) {
-	_, err := Check{}.Run(context.Background(), check.Target{Host: "127.0.0.1", Service: model.Service{Port: 27017, Tunnel: "ssl"}})
-	if err == nil || !strings.Contains(err.Error(), "TLS") {
-		t.Errorf("got %v", err)
+func TestTLS(t *testing.T) {
+	certServer := httptest.NewTLSServer(nil)
+	defer certServer.Close()
+	for _, tc := range []struct {
+		name    string
+		reply   []byte
+		finding bool
+	}{{"open", openReply, true}, {"locked", lockedReply, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			l, err := tls.Listen("tcp", "127.0.0.1:0", certServer.TLS)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer l.Close()
+			f := &fakeMongo{reply: tc.reply, got: make(chan []byte, 1)}
+			go func() {
+				c, err := l.Accept()
+				if err == nil {
+					f.serve(c)
+				}
+			}()
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			res, err := Check{}.Run(ctx, check.Target{Host: "127.0.0.1", Service: model.Service{Port: l.Addr().(*net.TCPAddr).Port, Tunnel: "ssl"}})
+			if err != nil || (res != nil) != tc.finding {
+				t.Fatalf("result=%+v error=%v", res, err)
+			}
+		})
 	}
 }
 
