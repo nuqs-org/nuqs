@@ -97,7 +97,7 @@ Usage:
   nuqs scan --web [flags] <target>...  also test every web server found (Nuclei, add --web-fuzz or --web-zap to go deeper)
   nuqs history [-n 20] [--json]        list saved scans, newest first
   nuqs assets [--json] [address]       every device your scans have seen, or one of them
-  nuqs show [--json] <id>              print a saved scan again
+  nuqs show [--json|--html|--csv] <id>  print or export a saved scan
   nuqs show --finding <id> [scan-id]   timeline of one finding across scans
   nuqs delete <id>                     delete a saved scan and its findings
   nuqs diff [--json] <old> [new]       what changed between two saved scans
@@ -598,9 +598,11 @@ func (a *App) show(args []string) int {
 	fs := flag.NewFlagSet("show", flag.ContinueOnError)
 	fs.SetOutput(a.Stderr)
 	asJSON := fs.Bool("json", false, "print the report or timeline as JSON")
+	asHTML := fs.Bool("html", false, "export a printable HTML report")
+	asCSV := fs.Bool("csv", false, "export findings as CSV")
 	finding := fs.String("finding", "", "show one finding's timeline across scans of the same targets and ports (finding ID or check ID)")
 	fs.Usage = func() {
-		fmt.Fprintln(a.Stderr, "Usage: nuqs show [--json] [--finding <id>] [scan-id]")
+		fmt.Fprintln(a.Stderr, "Usage: nuqs show [--json|--html|--csv] <scan-id>; nuqs show [--json] --finding <id> [scan-id]")
 		fs.PrintDefaults()
 	}
 
@@ -619,6 +621,16 @@ func (a *App) show(args []string) int {
 		}
 		positional = append(positional, fs.Arg(0))
 		rest = fs.Args()[1:]
+	}
+	formats := 0
+	for _, enabled := range []bool{*asJSON, *asHTML, *asCSV} {
+		if enabled {
+			formats++
+		}
+	}
+	if formats > 1 || ((*asHTML || *asCSV) && *finding != "") {
+		fmt.Fprintln(a.Stderr, "Choose one output format; HTML and CSV require a scan report, not --finding")
+		return ExitUsage
 	}
 	if strings.TrimSpace(*finding) != "" {
 		return a.showFinding(strings.TrimSpace(*finding), positional, *asJSON)
@@ -660,7 +672,15 @@ func (a *App) show(args []string) int {
 	if r.Error != "" && !*asJSON {
 		fmt.Fprintf(a.Stderr, "Note: %s\n", r.Error)
 	}
-	if err := a.printReport(r.Report, *asJSON); err != nil {
+	if *asHTML {
+		err = output.HTML(a.Stdout, r.Report)
+	} else if *asCSV {
+		err = output.CSV(a.Stdout, r.Report)
+	} else {
+		err = a.printReport(r.Report, *asJSON)
+	}
+	if err != nil {
+		fmt.Fprintln(a.Stderr, "error:", err)
 		return ExitError
 	}
 	return ExitOK
