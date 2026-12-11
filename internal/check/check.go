@@ -39,8 +39,9 @@ type Info struct {
 	RemediationTitle string
 	RemediationFix   string // instructions for the shared action
 
-	// Where the check applies. A service matches if its port is in Ports OR
-	// its Nmap service name is in Services. Leave both empty to match every service.
+	// Services takes precedence when Nmap identifies a service. Ports is a
+	// fallback for unknown or guessed services. With no Services, match by port;
+	// leave both empty to match every service.
 	Ports    []int
 	Services []string
 }
@@ -90,6 +91,10 @@ func Applies(info Info, svc model.Service) bool {
 	}
 	if len(info.Ports) == 0 && len(info.Services) == 0 {
 		return true
+	}
+	name := strings.ToLower(svc.Name)
+	if len(info.Services) > 0 && !svc.Guessed && name != "" && name != "unknown" {
+		return slices.Contains(info.Services, name)
 	}
 	if slices.Contains(info.Ports, svc.Port) {
 		return true

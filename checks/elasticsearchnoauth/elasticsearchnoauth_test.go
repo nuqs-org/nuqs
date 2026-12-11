@@ -51,8 +51,11 @@ func TestInfo(t *testing.T) {
 	if in.ID != "elasticsearch-no-auth" || in.Severity != model.High {
 		t.Fatalf("unexpected info: %+v", in)
 	}
-	if !check.Applies(in, model.Service{Port: 9200, Name: "wap-wsp"}) {
-		t.Error("should apply on port 9200 regardless of service name")
+	if !check.Applies(in, model.Service{Port: 9200, Name: "wap-wsp", Guessed: true}) {
+		t.Error("should apply on port 9200 when the service name is only guessed")
+	}
+	if check.Applies(in, model.Service{Port: 9200, Name: "ssh"}) {
+		t.Error("should not apply when SSH is identified on port 9200")
 	}
 	if !check.Applies(in, model.Service{Port: 19200, Name: "http", Product: "Elasticsearch REST API"}) {
 		t.Error("should apply to Elasticsearch REST API detected as http on a non-standard port")

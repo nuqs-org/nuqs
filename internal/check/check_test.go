@@ -46,6 +46,10 @@ func TestApplies(t *testing.T) {
 		want bool
 	}{
 		{"empty matches all", Info{}, ssh, true},
+		{"identified mismatch overrides port", Info{Ports: []int{22}, Services: []string{"http"}}, ssh, false},
+		{"unknown service falls back to port", Info{Ports: []int{22}, Services: []string{"ssh"}}, model.Service{Port: 22}, true},
+		{"unknown name falls back to port", Info{Ports: []int{22}, Services: []string{"ssh"}}, model.Service{Port: 22, Name: "unknown"}, true},
+		{"guessed service falls back to port", Info{Ports: []int{22}, Services: []string{"ssh"}}, model.Service{Port: 22, Name: "http", Guessed: true}, true},
 		{"port match", Info{Ports: []int{80}}, http80, true},
 		{"port miss", Info{Ports: []int{80}}, ssh, false},
 		{"service match", Info{Services: []string{"http"}}, http80, true},
