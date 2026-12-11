@@ -194,6 +194,10 @@ func (f *fakeSSH) serve(nc net.Conn) {
 	macHash, size := macAlg(f.macs[0])
 	c.out.setKeys(key('B', 16), key('D', 16), macHash, key('F', size))
 	c.in.setKeys(key('A', 16), key('C', 16), macHash, key('E', size))
+	if f.ciphers[0] == "aes128-gcm@openssh.com" {
+		c.out.setGCM(key('B', 12), key('D', 16))
+		c.in.setGCM(key('A', 12), key('C', 16))
+	}
 
 	sr, err := c.readPacket()
 	if err != nil || sr[0] != msgServiceRequest {
@@ -357,6 +361,16 @@ func TestAuthMethodsNoAuth(t *testing.T) {
 	a, err := AuthMethods(ctx(t), f.addr, "nuqs")
 	if err != nil || !a.NoAuth {
 		t.Fatalf("want NoAuth, got %+v, %v", a, err)
+	}
+}
+
+func TestAuthMethodsGCM(t *testing.T) {
+	for _, noAuth := range []bool{false, true} {
+		f := (&fakeSSH{ciphers: []string{"aes128-gcm@openssh.com"}, macs: []string{"unrelated-mac"}, noAuth: noAuth}).start(t)
+		a, err := AuthMethods(ctx(t), f.addr, "nuqs")
+		if err != nil || a.NoAuth != noAuth {
+			t.Fatalf("GCM auth: %+v, %v", a, err)
+		}
 	}
 }
 

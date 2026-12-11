@@ -20,7 +20,7 @@ import (
 var (
 	ourKex      = []string{"curve25519-sha256", "curve25519-sha256@libssh.org", "diffie-hellman-group14-sha256", "diffie-hellman-group14-sha1"}
 	ourHostKeys = []string{"ssh-ed25519", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521", "rsa-sha2-512", "rsa-sha2-256", "ssh-rsa", "ssh-dss"}
-	ourCiphers  = []string{"aes128-ctr"}
+	ourCiphers  = []string{"aes128-gcm@openssh.com", "aes128-ctr"}
 	ourMACs     = []string{"hmac-sha2-256", "hmac-sha1"}
 	ourComp     = []string{"none"}
 )
@@ -110,17 +110,20 @@ func (c *conn) keyExchange() error {
 	if _, err := pick("host key type", ourHostKeys, srv.hostKeys); err != nil {
 		return err
 	}
-	for _, l := range [][]string{srv.ciphersC2S, srv.ciphersS2C} {
-		if _, err := pick("cipher", ourCiphers, l); err != nil {
-			return err
-		}
-	}
-	macC2S, err := pick("MAC", ourMACs, srv.macsC2S)
+	cipherC2S, err := pick("cipher", ourCiphers, srv.ciphersC2S)
 	if err != nil {
 		return err
 	}
-	macS2C, err := pick("MAC", ourMACs, srv.macsS2C)
+	cipherS2C, err := pick("cipher", ourCiphers, srv.ciphersS2C)
 	if err != nil {
+		return err
+	}
+	macC2S, err := pick("MAC", ourMACs, srv.macsC2S)
+	if err != nil && cipherC2S != "aes128-gcm@openssh.com" {
+		return err
+	}
+	macS2C, err := pick("MAC", ourMACs, srv.macsS2C)
+	if err != nil && cipherS2C != "aes128-gcm@openssh.com" {
 		return err
 	}
 	for _, l := range [][]string{srv.compC2S, srv.compS2C} {
@@ -159,13 +162,19 @@ func (c *conn) keyExchange() error {
 		return err
 	}
 	derive := func(letter byte, n int) []byte { return deriveKey(newHash, k, exchangeHash, c.sessionID, letter, n) }
-	newMAC, size := macAlg(macC2S)
-	c.out.setKeys(derive('A', 16), derive('C', 16), newMAC, derive('E', size))
+	setup := func(d *direction, algorithm, macName string, iv, key, mac byte) {
+		if algorithm == "aes128-gcm@openssh.com" {
+			d.setGCM(derive(iv, 12), derive(key, 16))
+			return
+		}
+		newMAC, size := macAlg(macName)
+		d.setKeys(derive(iv, 16), derive(key, 16), newMAC, derive(mac, size))
+	}
+	setup(&c.out, cipherC2S, macC2S, 'A', 'C', 'E')
 	if _, err := c.expect(msgNewKeys); err != nil {
 		return err
 	}
-	newMAC, size = macAlg(macS2C)
-	c.in.setKeys(derive('B', 16), derive('D', 16), newMAC, derive('F', size))
+	setup(&c.in, cipherS2C, macS2C, 'B', 'D', 'F')
 	return nil
 }
 
@@ -279,4 +288,14 @@ func (d *direction) setKeys(iv, key []byte, mac func() hash.Hash, macKey []byte)
 	d.blockSize = aes.BlockSize
 	d.mac = mac
 	d.macKey = macKey
+}
+
+// setGCM enables RFC 5647 authenticated encryption for one direction.
+func (d *direction) setGCM(iv, key []byte) {
+	block, _ := aes.NewCipher(key)
+	d.aead, _ = cipher.NewGCM(block)
+	d.nonce = iv
+	d.stream = nil
+	d.mac = nil
+	d.blockSize = aes.BlockSize
 }

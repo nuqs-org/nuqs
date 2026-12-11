@@ -11,7 +11,7 @@
 // password. Session.Run runs a command and returns what it printed.
 //
 // It only speaks a small set of algorithms (curve25519 or Diffie-Hellman
-// group 14 for key exchange, aes128-ctr, hmac-sha2-256 or hmac-sha1), which
+// group 14 for key exchange, aes128-gcm or aes128-ctr, hmac-sha2-256 or hmac-sha1), which
 // every OpenSSH from the last ten years supports.
 package sshprobe
 
