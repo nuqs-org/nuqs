@@ -173,7 +173,15 @@ The **Host discovery** scan only does this step, so it takes seconds and lists e
 
 ### UDP
 
-DNS, SNMP, NTP and others run on UDP. Turn on UDP under Discovery (`--udp`) to also scan the 20 most common UDP ports. UDP is slow to scan, a closed port just says nothing, so it's only those 20. Checks talk TCP, so UDP services get CVE matching only.
+DNS, SNMP, NTP and others run on UDP. Turn on UDP under Discovery (`--udp`) to also scan the 20 most common UDP ports. UDP is slow to scan, a closed port just says nothing, so it's only those 20.
+
+Three checks run on what it finds, all read only:
+
+- `dns-open-resolver`: the DNS server looks up any name for anyone, so it can be used to flood others. On a private address it's marked inferred, a router's resolver for its own network is normal.
+- `snmp-default-community`: SNMP still takes "public" or "private", so anyone can read the device's details. It only sends a GET for the device description.
+- `ntp-monlist`: ntpd answers monlist (CVE-2013-5211), a big reply to a small request. It counts the reply and doesn't keep the client list.
+
+To try them, `lab/udp/docker-compose.yml` has one of each on 127.0.0.1, see the top of that file.
 
 ### Logged in scans
 

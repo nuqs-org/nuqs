@@ -43,6 +43,9 @@ type Info struct {
 	// its Nmap service name is in Services. Leave both empty to match every service.
 	Ports    []int
 	Services []string
+	// UDP makes the check run on UDP services instead of TCP ones. Nmap
+	// only finds UDP services when the scan has UDP on.
+	UDP bool
 }
 
 // SSHKeyOnlyFix is the shared remediation for SSH credential-free and password login.
@@ -85,8 +88,8 @@ type Check interface {
 
 // Applies reports whether a check with this info should run on the service.
 func Applies(info Info, svc model.Service) bool {
-	if svc.Protocol == "udp" {
-		return false // checks talk TCP, UDP services only get CVE matching
+	if (svc.Protocol == "udp") != info.UDP {
+		return false // a TCP check never runs on a UDP service, and the other way round
 	}
 	if len(info.Ports) == 0 && len(info.Services) == 0 {
 		return true

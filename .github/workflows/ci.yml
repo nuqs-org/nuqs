@@ -99,6 +99,20 @@ jobs:
           path: lab-report.json
           if-no-files-found: ignore
 
+  lab-udp:
+    name: UDP lab
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Install Nmap
+        run: sudo apt-get update && sudo apt-get install -y nmap
+      # UDP scans need root, the script runs the scan with sudo.
+      - run: make lab-udp
+
   build:
     name: Build and smoke test
     runs-on: ubuntu-latest
