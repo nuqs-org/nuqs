@@ -90,8 +90,8 @@ services:
       timeout: 2s
       retries: 20
   mongodb:
-    # Pin this to a digest after the first run: docker inspect --format '{{index .RepoDigests 0}}' mongo:8.0
-    image: mongo:8.0
+    # Multi-platform digest fixes the version on both arm64 and amd64 runners.
+    image: mongo:8.0@sha256:9441accde1ef1963cd2c03f8b375d0e68fd0eec1ee087fb5735a4a688023e4f4
     # Not read-only: the image's start script and mongosh write to their home folders.
     tmpfs:
       - /data/db
